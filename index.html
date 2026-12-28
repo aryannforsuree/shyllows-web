@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#030912">
+  <title>Shyllows — Beneath the Surface</title>
+  <meta name="description" content="A calm, scroll-triggered cinematic dive into Shyllows.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%23030912'/%3E%3Ccircle cx='14' cy='14' r='10.5' stroke='%2367e8f9' stroke-opacity='0.38' stroke-width='1.2'/%3E%3Cpath d='M6 14.5C8.5 11 11 11 14 14.5C17 18 19.5 18 22 14.5' stroke='%2367e8f9' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='8.5' r='1.5' fill='%23a78bfa'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Anchored outside #dive-stage so overflow: hidden can never clip it -->
+  <a id="shyllows-wordmark" class="shyllows-wordmark" href="#top" aria-label="Shyllows home">
+    <svg
+      class="wordmark-mark"
+      width="28"
+      height="28"
+      viewBox="0 0 28 28"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="shyllowsMarkGrad" x1="2" y1="4" x2="26" y2="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#67e8f9" />
+          <stop offset="55%" stop-color="#a5b4fc" />
+          <stop offset="100%" stop-color="#8b5cf6" />
+        </linearGradient>
+      </defs>
+      <circle cx="14" cy="14" r="11.5" stroke="url(#shyllowsMarkGrad)" stroke-opacity="0.45" stroke-width="1.1" />
+      <path
+        d="M5.5 14.2C8 10.6 10.8 10.6 14 14.2C17.2 17.8 20 17.8 22.5 14.2"
+        stroke="url(#shyllowsMarkGrad)"
+        stroke-width="1.6"
+        stroke-linecap="round"
+      />
+      <path
+        d="M7.5 18.2C9.6 15.8 11.8 15.8 14 18.2C16.2 20.6 18.4 20.6 20.5 18.2"
+        stroke="url(#shyllowsMarkGrad)"
+        stroke-opacity="0.72"
+        stroke-width="1.25"
+        stroke-linecap="round"
+      />
+      <circle cx="14" cy="8.2" r="1.4" fill="#a5f3fc" />
+    </svg>
+    <h1 class="wordmark-text">Shyllows</h1>
+  </a>
+
+  <main id="top" class="page">
+    <!-- Calm 200vh scroll wrapper driving the 0%–100% dive sequence -->
+    <section id="dive-track" class="dive-track" aria-label="Shyllows cinematic dive experience">
+      <!-- Full-viewport sticky container -->
+      <div id="dive-stage" class="dive-stage">
+        <!-- Background scrubbed video (unblocked; no dark veil covering 0%–75%) -->
+        <video
+          id="dive-video"
+          class="dive-video"
+          src="./shyllows-dive.mp4"
+          muted
+          playsinline
+          webkit-playsinline
+          preload="auto"
+          disablepictureinpicture
+          disableremoteplayback
+          aria-hidden="true"
+        ></video>
+
+        <!-- Whisper-light outer edge vignette (leaves center & 0%–75% unobstructed) -->
+        <div class="stage-vignette" aria-hidden="true"></div>
+
+        <!-- Gentle ocean fade overlay (strictly opacity: 0 on 0%–75%, softly blooms 75%–100%) -->
+        <div id="end-fade" class="end-fade" aria-hidden="true"></div>
+
+        <!-- Subtle violet-cyan ambient glow settling softly at the end -->
+        <div id="ambient-glow" class="ambient-glow" aria-hidden="true"></div>
+
+        <!-- Opening scroll cue (fades gently out by 18% scroll) -->
+        <div id="scroll-cue" class="scroll-cue" aria-hidden="true">
+          <span class="scroll-cue-label">Scroll to dive</span>
+          <span class="scroll-cue-line">
+            <span class="scroll-cue-dot"></span>
+          </span>
+        </div>
+
+        <!-- Shown only if video playback fails to load -->
+        <div id="video-error" class="video-error" role="alert" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>

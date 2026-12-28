@@ -1,0 +1,357 @@
+/* ============================================================
+   Shyllows — Calm Scroll-Triggered Hero Experience
+   Minimal, unobstructed deep-ocean framing (#030912)
+   ============================================================ */
+
+:root {
+  --bg-abyss: #030912;
+  --text-primary: #f0f6ff;
+  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Live scroll-driven state (updated gently via requestAnimationFrame) */
+  --progress: 0;
+  --fade-opacity: 0;
+  --glow-opacity: 0;
+  --cue-opacity: 1;
+  --cue-shift: 0px;
+  --brand-opacity: 0.82;
+  --brand-tracking: 0.10em;
+  --brand-glow: 0.2;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background-color: var(--bg-abyss);
+  color: var(--text-primary);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Never set overflow: hidden on html/body so position: sticky works cleanly */
+  overflow-x: clip;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(103, 232, 249, 0.24) var(--bg-abyss);
+}
+
+html::-webkit-scrollbar {
+  width: 6px;
+}
+
+html::-webkit-scrollbar-track {
+  background: var(--bg-abyss);
+}
+
+html::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.28), rgba(139, 92, 246, 0.28));
+  border-radius: 999px;
+}
+
+body {
+  background-color: var(--bg-abyss);
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.page {
+  width: 100%;
+  background-color: var(--bg-abyss);
+}
+
+/* ============================================================
+   1. Anchored Top-Left Wordmark (outside #dive-stage — unclipped)
+   ============================================================ */
+
+.shyllows-wordmark {
+  position: fixed;
+  top: 28px;
+  left: 36px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 4px 10px 4px 0;
+  min-height: 36px;
+  text-decoration: none;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: visible;
+  opacity: var(--brand-opacity);
+  will-change: opacity;
+  transition: opacity 0.25s ease;
+}
+
+.shyllows-wordmark:focus-visible {
+  outline: 1px solid rgba(103, 232, 249, 0.72);
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+
+.wordmark-mark {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 2px 8px rgba(3, 9, 18, 0.85))
+    drop-shadow(0 0 calc(10px * var(--brand-glow)) rgba(56, 189, 248, 0.35));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shyllows-wordmark:hover .wordmark-mark {
+  transform: scale(1.06);
+}
+
+.wordmark-text {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: var(--brand-tracking);
+  color: #f4f8ff;
+  margin: 0;
+  padding-right: 0.08em;
+  overflow: visible;
+  text-shadow:
+    0 2px 10px rgba(3, 9, 18, 0.92),
+    0 0 calc(16px * var(--brand-glow)) rgba(56, 189, 248, 0.28),
+    0 0 calc(26px * var(--brand-glow)) rgba(139, 92, 246, 0.18);
+}
+
+/* ============================================================
+   2. Calm 200vh Scroll Wrapper & Full-Viewport Sticky Container
+   ============================================================ */
+
+.dive-track {
+  position: relative;
+  width: 100%;
+  height: 200vh;
+  background-color: var(--bg-abyss);
+}
+
+.dive-stage {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--bg-abyss);
+}
+
+/* ============================================================
+   3. Background Video — Directly visible, scaled 1.03 top-left
+   ============================================================ */
+
+.dive-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center center;
+  transform: scale(1.03);
+  transform-origin: top left;
+  opacity: 1;
+  background-color: var(--bg-abyss);
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+}
+
+/* Whisper-light corner vignette — leaves 0%–75% video completely bright and clear */
+.stage-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse 95% 92% at 50% 48%,
+    rgba(3, 9, 18, 0) 68%,
+    rgba(3, 9, 18, 0.18) 100%
+  );
+}
+
+/* Gentle dark-ocean fade (strictly opacity: 0 during 0%–75%, blooms smoothly 75%–100%) */
+.end-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: var(--fade-opacity);
+  will-change: opacity;
+  background: linear-gradient(
+    180deg,
+    rgba(3, 9, 18, 0.72) 0%,
+    rgba(3, 9, 18, 0.90) 48%,
+    #030912 100%
+  );
+}
+
+/* Subtle violet-cyan ambient glow settling softly as the dive ends */
+.ambient-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  opacity: var(--glow-opacity);
+  will-change: opacity;
+  background:
+    radial-gradient(
+      circle 50vmax at 16% 12%,
+      rgba(56, 189, 248, 0.18) 0%,
+      rgba(56, 189, 248, 0.04) 40%,
+      rgba(3, 9, 18, 0) 74%
+    ),
+    radial-gradient(
+      circle 44vmax at 84% 80%,
+      rgba(124, 92, 232, 0.20) 0%,
+      rgba(88, 28, 135, 0.05) 42%,
+      rgba(3, 9, 18, 0) 76%
+    );
+  mix-blend-mode: screen;
+}
+
+/* ============================================================
+   4. Minimal Opening Scroll Cue (fades out gently by 18% scroll)
+   ============================================================ */
+
+.scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px 0;
+  pointer-events: none;
+  opacity: var(--cue-opacity);
+  transform: translate3d(-50%, var(--cue-shift), 0);
+  will-change: opacity, transform;
+}
+
+.scroll-cue::before {
+  content: '';
+  position: absolute;
+  inset: -12px -24px -16px;
+  z-index: -1;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(3, 9, 18, 0.56) 0%,
+    rgba(3, 9, 18, 0.22) 50%,
+    rgba(3, 9, 18, 0) 76%
+  );
+}
+
+.scroll-cue-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 400;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(235, 244, 255, 0.92);
+  text-shadow:
+    0 1px 10px rgba(3, 9, 18, 0.95),
+    0 2px 20px rgba(3, 9, 18, 0.78);
+}
+
+.scroll-cue-line {
+  position: relative;
+  width: 1px;
+  height: 36px;
+  background: linear-gradient(
+    180deg,
+    rgba(103, 232, 249, 0.60) 0%,
+    rgba(139, 92, 246, 0.10) 100%
+  );
+  overflow: hidden;
+}
+
+.scroll-cue-dot {
+  position: absolute;
+  top: 0;
+  left: -1px;
+  width: 3px;
+  height: 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(165, 243, 252, 0.95), rgba(139, 92, 246, 0));
+  animation: cueDrop 2.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+
+@keyframes cueDrop {
+  0% {
+    transform: translate3d(0, -10px, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(0, 36px, 0);
+    opacity: 0;
+  }
+}
+
+/* Error fallback (hidden unless video fails to load) */
+.video-error {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  padding: 12px 20px;
+  border-radius: 8px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  background: rgba(15, 23, 42, 0.88);
+  color: #fecaca;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  max-width: min(90vw, 480px);
+  text-align: center;
+}
+
+/* ============================================================
+   Responsive & Reduced Motion
+   ============================================================ */
+
+@media (max-width: 640px) {
+  .shyllows-wordmark {
+    top: 22px;
+    left: 22px;
+    gap: 9px;
+  }
+
+  .wordmark-mark {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+
+  .wordmark-text {
+    font-size: 1.08rem;
+  }
+
+  .scroll-cue {
+    bottom: 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue-dot {
+    animation: none;
+  }
+}
