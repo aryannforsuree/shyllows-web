@@ -1,19 +1,24 @@
 # shyllows-web
 
-Framed abyssal dive experience transitioning into a pure `#000000` interactive 3D object showroom powered by vanilla HTML, CSS, and JavaScript.
+Minimal Odama-style `#000000` WebGL 3D stage showcasing the **Shyllows Bio-Frame 01** sculpted silver metal ID badge holder.
 
 ## Architecture
 
-- **`index.html`** — Framed `200vh` surface dive aperture with optical corner ticks, pure `#000000` deep abyss canvas (`#abyss-canvas`) with static SVG fallback, Flashlight spotlight overlay, interactive 3D showroom (`#abyss-showroom`), compact 5-artifact selector strip, bottom-docked `#shyllows-wordmark` + utility icons (`Profile`, `Search`, `Menu`, `Bag`), and accessible slide-over drawers.
-- **`styles.css`** — Obsidian glass bezel margins (`clamp` responsive padding), `#000000` abyss styling, proximity-reveal glow dock (`opacity: ~0.22` resting, luminous glow on pointer/creature approach, full contrast on `:focus-visible`), Flashlight mode reveal mask, frosted-obsidian drawers, and full reduced-motion support.
-- **`products.js`** — Curated 5-artifact catalog (`Abyssal Vessel 01`, `Noctiluca Orb`, `Pelagic Shell`, `Benthic Pods`, `Trench Compass`) with specs, accent palettes, micro icons, and SVG fallback silhouettes.
-- **`renderer3d.js`** — Zero-dependency procedural Canvas 2D 3D engine featuring perspective projection, painter's depth sorting, directional/rim shading, ground caustics, drag/touch/arrow-key orbit with inertia, and reduced-motion pause.
-- **`app.js`** — Gently damped HTTP 206-safe video scrubbing (`[Shyllows video]` diagnostics), bioluminescent creatures (pulsing jellyfish, gliding comb-jelly ribbons, marine snow particles), live creature/pointer dock proximity tracking, Flashlight mode (`F` shortcut), product switching, and Search/Filter, Menu, Bag, and Profile drawer state.
-- **`shyllows-dive.mp4`** — Surface dive video (`1280×720`, H.264, `10.03s`, 2 keyframes).
+- **`index.html`** — Direct single-viewport (`100dvh`, no scroll-up page) rounded obsidian frame over pure `#000000`, `Front / Edge / Back` camera switcher, `Pulse` lighting cue replay, `Beam [F]` inspection key light, ready `#backdrop-video` slot (`./assets/jellyfish-loop.webm` + `.mp4`), minimal proximity-glow bottom dock (`#shyllows-wordmark`, `Profile`, `Index`, `Menu`, `Bag`), and frosted-obsidian slide-over drawers.
+- **`renderer3d.js`** — Zero-dependency WebGL smooth-union (`smin`) SDF raymarcher (`ShyllowsBadge3D`) compatible with WebGL 2.0 and WebGL 1.0:
+  - Sculpted molten-silver chrome perimeter with sweeping top-left & top-right horns
+  - Arched top lanyard bail with oblong slot + chrome swivel lobster clasp
+  - Rear Voronoi/root-like silver webbing cage cradling the matte-black battery capsule (with recessed slide switch) and red/black micro wires
+  - Electric-blue edge-lit LED inner channel with volumetric bounce lighting
+  - Frosted polycarbonate rear cavity + procedurally baked crisp Shyllows front access pass texture
+  - High-contrast liquid chrome environment map, atmospheric haze, horn-tip emissive wingtip streaks, entry lighting progression, drag/scroll/keyboard orbit, and WebGL fallback handling
+- **`styles.css`** — Pure `#000000` minimal framing with razor-thin bezel, `mix-blend-mode: screen` video backdrop blending, proximity-glow dock (`opacity: ~0.24` resting, luminous glow on pointer approach, full contrast on `:focus-visible`), and reduced-motion support.
+- **`app.js`** — Connects camera presets, `Liquid Silver` / `Dark Pewter` finish toggles, `Pulse` lighting cue, `Beam` mode (`F` shortcut), drop-in/local underwater video loop loading, dock proximity glow, and accessible drawers (`Index`, `Menu`, `Bag`, `Profile`).
+- **`assets/README.md`** — Instructions for dropping real underwater/bioluminescent video loops (`./assets/jellyfish-loop.webm` / `.mp4`) into `./assets/`.
 
 ## Local Preview
 
-Serve over HTTP with byte-range (`206 Partial Content`) support so browsers can scrub the MP4 smoothly:
+Serve over HTTP (supports byte-range requests for video loops):
 
 ```bash
 npx serve .
