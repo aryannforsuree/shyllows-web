@@ -3,95 +3,498 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#030912">
-  <title>Shyllows — Beneath the Surface</title>
-  <meta name="description" content="A calm, scroll-triggered cinematic dive into Shyllows.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%23030912'/%3E%3Ccircle cx='14' cy='14' r='10.5' stroke='%2367e8f9' stroke-opacity='0.38' stroke-width='1.2'/%3E%3Cpath d='M6 14.5C8.5 11 11 11 14 14.5C17 18 19.5 18 22 14.5' stroke='%2367e8f9' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='8.5' r='1.5' fill='%23a78bfa'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#000000">
+  <title>Shyllows — Abyssal 3D Showroom</title>
+  <meta name="description" content="Descend through the framed surface into Shyllows — an abyssal 3D object showroom illuminated by bioluminescence.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%23000000'/%3E%3Ccircle cx='14' cy='14' r='10.5' stroke='%2367e8f9' stroke-opacity='0.45' stroke-width='1.2'/%3E%3Cpath d='M6 14.5C8.5 11 11 11 14 14.5C17 18 19.5 18 22 14.5' stroke='%2367e8f9' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='8.5' r='1.5' fill='%23a78bfa'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <!-- Anchored outside #dive-stage so overflow: hidden can never clip it -->
-  <a id="shyllows-wordmark" class="shyllows-wordmark" href="#top" aria-label="Shyllows home">
-    <svg
-      class="wordmark-mark"
-      width="28"
-      height="28"
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
+  <!-- Full-viewport deep abyss bioluminescent canvas (fades in smoothly past surface) -->
+  <canvas id="abyss-canvas" class="abyss-canvas" aria-hidden="true"></canvas>
+
+  <!-- Static SVG bioluminescent fallback (shown only if Canvas 2D is unavailable) -->
+  <div id="abyss-svg-fallback" class="abyss-svg-fallback" aria-hidden="true" hidden>
+    <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <linearGradient id="shyllowsMarkGrad" x1="2" y1="4" x2="26" y2="24" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#67e8f9" />
-          <stop offset="55%" stop-color="#a5b4fc" />
-          <stop offset="100%" stop-color="#8b5cf6" />
-        </linearGradient>
+        <radialGradient id="fbGlowA" cx="25%" cy="32%" r="36%">
+          <stop offset="0%" stop-color="rgba(56, 189, 248, 0.16)" />
+          <stop offset="100%" stop-color="rgba(0, 0, 0, 0)" />
+        </radialGradient>
+        <radialGradient id="fbGlowB" cx="78%" cy="62%" r="34%">
+          <stop offset="0%" stop-color="rgba(167, 139, 250, 0.14)" />
+          <stop offset="100%" stop-color="rgba(0, 0, 0, 0)" />
+        </radialGradient>
       </defs>
-      <circle cx="14" cy="14" r="11.5" stroke="url(#shyllowsMarkGrad)" stroke-opacity="0.45" stroke-width="1.1" />
-      <path
-        d="M5.5 14.2C8 10.6 10.8 10.6 14 14.2C17.2 17.8 20 17.8 22.5 14.2"
-        stroke="url(#shyllowsMarkGrad)"
-        stroke-width="1.6"
-        stroke-linecap="round"
-      />
-      <path
-        d="M7.5 18.2C9.6 15.8 11.8 15.8 14 18.2C16.2 20.6 18.4 20.6 20.5 18.2"
-        stroke="url(#shyllowsMarkGrad)"
-        stroke-opacity="0.72"
-        stroke-width="1.25"
-        stroke-linecap="round"
-      />
-      <circle cx="14" cy="8.2" r="1.4" fill="#a5f3fc" />
+      <rect width="1200" height="800" fill="url(#fbGlowA)" />
+      <rect width="1200" height="800" fill="url(#fbGlowB)" />
+      <g opacity="0.35" stroke="#67e8f9" fill="none" stroke-width="1">
+        <path d="M260,240 C260,190 320,190 320,240 C300,246 280,246 260,240 Z" />
+        <path d="M276,244 C268,280 282,315 272,350" stroke-opacity="0.55" />
+        <path d="M292,246 C298,290 286,320 296,365" stroke-opacity="0.45" />
+        <path d="M306,244 C316,276 304,310 314,344" stroke-opacity="0.4" />
+      </g>
+      <g opacity="0.28" stroke="#a78bfa" fill="none" stroke-width="1">
+        <path d="M880,450 C880,408 932,408 932,450 C914,456 898,456 880,450 Z" />
+        <path d="M895,454 C888,488 902,516 892,548" stroke-opacity="0.55" />
+        <path d="M914,455 C922,492 908,522 918,560" stroke-opacity="0.42" />
+      </g>
+      <g fill="#a5f3fc" opacity="0.35">
+        <circle cx="140" cy="180" r="1.4" />
+        <circle cx="480" cy="130" r="1.1" />
+        <circle cx="710" cy="280" r="1.5" />
+        <circle cx="1040" cy="210" r="1.2" />
+        <circle cx="620" cy="640" r="1.3" />
+        <circle cx="340" cy="590" r="1.0" />
+      </g>
     </svg>
-    <h1 class="wordmark-text">Shyllows</h1>
-  </a>
+  </div>
+
+  <!-- Flashlight-mode spotlight mask overlay (active when toggled on in deep canvas) -->
+  <div id="flashlight-mask" class="flashlight-mask" aria-hidden="true"></div>
 
   <main id="top" class="page">
-    <!-- Calm 200vh scroll wrapper driving the 0%–100% dive sequence -->
-    <section id="dive-track" class="dive-track" aria-label="Shyllows cinematic dive experience">
-      <!-- Full-viewport sticky container -->
-      <div id="dive-stage" class="dive-stage">
-        <!-- Background scrubbed video (unblocked; no dark veil covering 0%–75%) -->
-        <video
-          id="dive-video"
-          class="dive-video"
-          src="./shyllows-dive.mp4"
-          muted
-          playsinline
-          webkit-playsinline
-          preload="auto"
-          disablepictureinpicture
-          disableremoteplayback
-          aria-hidden="true"
-        ></video>
+    <!-- ============================================================
+         SECTION 1: Framed Dive Stage (viewport margins & bezel)
+         ============================================================ -->
+    <section id="dive-track" class="dive-track" aria-label="Framed surface dive sequence">
+      <div class="dive-sticky">
+        <div id="stage-bezel-shell" class="stage-bezel-shell">
+          <!-- Optical corner registration ticks in outer margin -->
+          <span class="frame-tick frame-tick-tl" aria-hidden="true"></span>
+          <span class="frame-tick frame-tick-tr" aria-hidden="true"></span>
+          <span class="frame-tick frame-tick-bl" aria-hidden="true"></span>
+          <span class="frame-tick frame-tick-br" aria-hidden="true"></span>
 
-        <!-- Whisper-light outer edge vignette (leaves center & 0%–75% unobstructed) -->
-        <div class="stage-vignette" aria-hidden="true"></div>
+          <div id="dive-stage" class="dive-stage">
+            <video
+              id="dive-video"
+              class="dive-video"
+              src="./shyllows-dive.mp4"
+              muted
+              playsinline
+              webkit-playsinline
+              preload="auto"
+              disablepictureinpicture
+              disableremoteplayback
+              aria-hidden="true"
+            ></video>
 
-        <!-- Gentle ocean fade overlay (strictly opacity: 0 on 0%–75%, softly blooms 75%–100%) -->
-        <div id="end-fade" class="end-fade" aria-hidden="true"></div>
+            <!-- Feather-light corner vignette leaving 0%–75% video clear -->
+            <div class="stage-vignette" aria-hidden="true"></div>
 
-        <!-- Subtle violet-cyan ambient glow settling softly at the end -->
-        <div id="ambient-glow" class="ambient-glow" aria-hidden="true"></div>
+            <!-- Subtle depth dissolve into pure #000000 on 75%–100% of dive -->
+            <div id="dive-dissolve" class="dive-dissolve" aria-hidden="true"></div>
 
-        <!-- Opening scroll cue (fades gently out by 18% scroll) -->
-        <div id="scroll-cue" class="scroll-cue" aria-hidden="true">
-          <span class="scroll-cue-label">Scroll to dive</span>
-          <span class="scroll-cue-line">
-            <span class="scroll-cue-dot"></span>
-          </span>
+            <!-- Discreet fallback only if video errors -->
+            <div id="video-error" class="video-error" role="alert" hidden>
+              <p id="video-error-text">Surface reel unavailable in this environment.</p>
+              <button type="button" class="video-skip-btn" id="skip-to-showroom-btn">Enter showroom</button>
+            </div>
+          </div>
+
+          <!-- Whisper-quiet caption tucked in the lower bezel margin -->
+          <div id="surface-meta" class="surface-meta" aria-hidden="true">
+            <span class="surface-meta-left">Surface aperture · 00m</span>
+            <span id="surface-cue" class="surface-meta-center">Scroll to descend ↓</span>
+            <span id="surface-depth" class="surface-meta-right">00%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 2: Pure #000000 Abyssal 3D Product Showroom
+         ============================================================ -->
+    <section id="abyss-showroom" class="abyss-showroom" aria-label="Shyllows interactive 3D showroom">
+      <!-- Subtle showroom header bar -->
+      <header class="showroom-header">
+        <div class="showroom-kicker">
+          <span class="kicker-dot" aria-hidden="true"></span>
+          <span>Deep Archive · 3D Showroom</span>
         </div>
 
-        <!-- Shown only if video playback fails to load -->
-        <div id="video-error" class="video-error" role="alert" hidden></div>
+        <button
+          id="flashlight-toggle"
+          class="flashlight-toggle"
+          type="button"
+          aria-pressed="false"
+          aria-label="Toggle Flashlight reveal mode"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18" />
+            <path d="M15 4l5 5" />
+            <circle cx="9" cy="15" r="5" opacity="0.45" />
+            <circle cx="12" cy="12" r="2" />
+          </svg>
+          <span class="flashlight-label">Flashlight</span>
+          <span class="flashlight-key" aria-hidden="true">F</span>
+        </button>
+      </header>
+
+      <!-- Central interactive 3D artifact stage -->
+      <div class="showroom-grid">
+        <div class="stage-column">
+          <div
+            id="product-stage-wrap"
+            class="product-stage-wrap"
+            tabindex="0"
+            role="region"
+            aria-label="Interactive 3D product viewer. Drag or use arrow keys to orbit."
+          >
+            <canvas id="product-stage-canvas" class="product-stage-canvas"></canvas>
+
+            <!-- High-craft SVG fallback when Canvas 2D is unavailable -->
+            <div id="stage-fallback" class="stage-fallback" hidden>
+              <div id="stage-fallback-art" class="stage-fallback-art"></div>
+              <p class="stage-fallback-note">Static SVG view · drag controls inactive</p>
+            </div>
+
+            <!-- Subtle pedestal horizon hairline & orbit hint -->
+            <div class="stage-hud-bottom">
+              <span class="orbit-hint">Drag or use arrow keys to orbit</span>
+              <div class="stage-controls" role="group" aria-label="3D view controls">
+                <button id="orbit-left-btn" class="stage-ctrl-btn" type="button" aria-label="Rotate left">‹</button>
+                <button id="orbit-reset-btn" class="stage-ctrl-btn" type="button" aria-label="Reset view">Reset</button>
+                <button id="orbit-right-btn" class="stage-ctrl-btn" type="button" aria-label="Rotate right">›</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minimal floating artifact detail readout -->
+        <div class="artifact-meta" aria-live="polite">
+          <div class="artifact-eyebrow">
+            <span id="product-index">01</span>
+            <span class="eyebrow-sep" aria-hidden="true">/</span>
+            <span id="product-category">Timepieces</span>
+          </div>
+
+          <h2 id="product-title" class="artifact-title">Abyssal Vessel 01</h2>
+          <p id="product-price" class="artifact-price">$640</p>
+          <p id="product-description" class="artifact-desc">
+            Grade-5 brushed titanium dive chronograph sealed beneath a domed sapphire crystal.
+          </p>
+
+          <dl class="artifact-specs">
+            <div class="spec-row">
+              <dt>Material</dt>
+              <dd id="product-material">Grade-5 Titanium · Sapphire</dd>
+            </div>
+            <div class="spec-row">
+              <dt>Rating</dt>
+              <dd id="product-rating">300m pressure-tested</dd>
+            </div>
+          </dl>
+
+          <div class="artifact-actions">
+            <button id="add-to-bag-btn" class="primary-action-btn" type="button">
+              <span>Add to bag</span>
+            </button>
+            <button id="open-catalog-btn" class="ghost-action-btn" type="button">
+              Filter archive
+            </button>
+          </div>
+          <p id="action-feedback" class="action-feedback" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <!-- Compact multi-product selector strip -->
+      <div class="selector-wrap">
+        <div class="selector-header">
+          <span class="selector-label">Artifacts</span>
+          <span id="selector-count" class="selector-count">05 objects</span>
+        </div>
+        <div
+          id="product-strip"
+          class="product-strip"
+          role="tablist"
+          aria-label="Select an artifact to inspect in 3D"
+        ></div>
       </div>
     </section>
   </main>
 
+  <!-- ============================================================
+       Bottom Dock: #shyllows-wordmark + Profile, Search, Menu, Bag
+       Low resting opacity (~0.22) with creature/pointer proximity glow
+       ============================================================ -->
+  <nav id="abyss-dock" class="abyss-dock" aria-label="Primary Shyllows dock">
+    <a
+      id="shyllows-wordmark"
+      class="shyllows-wordmark dock-item"
+      href="#top"
+      aria-label="Shyllows home — return to surface"
+    >
+      <svg
+        class="wordmark-mark"
+        width="26"
+        height="26"
+        viewBox="0 0 28 28"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="shyllowsMarkGrad" x1="2" y1="4" x2="26" y2="24" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#67e8f9" />
+            <stop offset="55%" stop-color="#a5b4fc" />
+            <stop offset="100%" stop-color="#8b5cf6" />
+          </linearGradient>
+        </defs>
+        <circle cx="14" cy="14" r="11.5" stroke="url(#shyllowsMarkGrad)" stroke-opacity="0.55" stroke-width="1.1" />
+        <path
+          d="M5.5 14.2C8 10.6 10.8 10.6 14 14.2C17.2 17.8 20 17.8 22.5 14.2"
+          stroke="url(#shyllowsMarkGrad)"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        />
+        <path
+          d="M7.5 18.2C9.6 15.8 11.8 15.8 14 18.2C16.2 20.6 18.4 20.6 20.5 18.2"
+          stroke="url(#shyllowsMarkGrad)"
+          stroke-opacity="0.72"
+          stroke-width="1.25"
+          stroke-linecap="round"
+        />
+        <circle cx="14" cy="8.2" r="1.4" fill="#a5f3fc" />
+      </svg>
+      <h1 class="wordmark-text">Shyllows</h1>
+    </a>
+
+    <div class="dock-icons" role="group" aria-label="Utility actions">
+      <button
+        id="dock-profile-btn"
+        class="dock-icon-btn dock-item"
+        type="button"
+        aria-label="Profile"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="profile-drawer"
+        title="Profile"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M5 20a7 7 0 0 1 14 0" />
+        </svg>
+      </button>
+
+      <button
+        id="dock-search-btn"
+        class="dock-icon-btn dock-item"
+        type="button"
+        aria-label="Search and filter artifacts"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="search-drawer"
+        title="Search"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-4.2-4.2" />
+        </svg>
+      </button>
+
+      <button
+        id="dock-menu-btn"
+        class="dock-icon-btn dock-item"
+        type="button"
+        aria-label="Open menu"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="menu-drawer"
+        title="Menu"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 8h16" />
+          <path d="M4 16h16" />
+        </svg>
+      </button>
+
+      <button
+        id="dock-bag-btn"
+        class="dock-icon-btn dock-item"
+        type="button"
+        aria-label="Open bag"
+        aria-haspopup="dialog"
+        aria-expanded="false"
+        aria-controls="bag-drawer"
+        title="Bag"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 8h12l1 12H5L6 8Z" />
+          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        </svg>
+        <span id="bag-count-badge" class="bag-badge" hidden>0</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Shared backdrop for slide-over drawers -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <!-- Search / Filter Drawer -->
+  <aside
+    id="search-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="search-drawer-title"
+    hidden
+  >
+    <div class="drawer-header">
+      <h3 id="search-drawer-title" class="drawer-title">Search Archive</h3>
+      <button class="drawer-close-btn" type="button" data-close-drawer aria-label="Close search drawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="search-field">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-4.2-4.2" />
+        </svg>
+        <input
+          id="search-input"
+          class="search-input"
+          type="search"
+          placeholder="Search objects, materials, depth..."
+          autocomplete="off"
+          aria-label="Search artifacts"
+        >
+      </div>
+
+      <div id="filter-chips" class="filter-chips" role="group" aria-label="Filter by category"></div>
+
+      <div id="search-results" class="search-results"></div>
+
+      <div id="search-empty" class="empty-state" hidden>
+        <p class="empty-title">No matching artifacts</p>
+        <p id="search-empty-note" class="empty-note">Try another keyword or clear your active filter.</p>
+        <button id="reset-filters-btn" class="ghost-action-btn" type="button">Reset filters</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Menu Drawer -->
+  <aside
+    id="menu-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="menu-drawer-title"
+    hidden
+  >
+    <div class="drawer-header">
+      <h3 id="menu-drawer-title" class="drawer-title">Navigation</h3>
+      <button class="drawer-close-btn" type="button" data-close-drawer aria-label="Close menu drawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <nav class="menu-links" aria-label="Site sections">
+        <button type="button" class="menu-link" data-jump="#top">
+          <span>01</span>
+          <span>Surface Aperture</span>
+        </button>
+        <button type="button" class="menu-link" data-jump="#abyss-showroom">
+          <span>02</span>
+          <span>3D Showroom</span>
+        </button>
+      </nav>
+
+      <div class="drawer-section">
+        <p class="drawer-section-label">Environment</p>
+
+        <button id="menu-flashlight-toggle" class="toggle-row" type="button" aria-pressed="false">
+          <span>
+            <strong>Flashlight Reveal</strong>
+            <small>Sweep a beam across the deep abyss (F)</small>
+          </span>
+          <span class="toggle-pill" aria-hidden="true"></span>
+        </button>
+
+        <button id="menu-motion-toggle" class="toggle-row" type="button" aria-pressed="false">
+          <span>
+            <strong>Reduced Motion</strong>
+            <small>Pause creature drift and idle orbit</small>
+          </span>
+          <span class="toggle-pill" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <p class="drawer-footnote">
+        Shyllows operates in local archive mode. All 3D artifacts render procedurally without external trackers.
+      </p>
+    </div>
+  </aside>
+
+  <!-- Bag Drawer -->
+  <aside
+    id="bag-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="bag-drawer-title"
+    hidden
+  >
+    <div class="drawer-header">
+      <h3 id="bag-drawer-title" class="drawer-title">Vessel Bag</h3>
+      <button class="drawer-close-btn" type="button" data-close-drawer aria-label="Close bag drawer">✕</button>
+    </div>
+    <div class="drawer-body drawer-body-bag">
+      <div id="bag-items" class="bag-items"></div>
+
+      <div id="bag-empty" class="empty-state">
+        <p class="empty-title">Your vessel is empty</p>
+        <p class="empty-note">Inspect an object in the 3D showroom to place it here.</p>
+        <button type="button" class="ghost-action-btn" data-jump="#abyss-showroom">Explore showroom</button>
+      </div>
+
+      <div id="bag-summary" class="bag-summary" hidden>
+        <div class="bag-subtotal-row">
+          <span>Subtotal</span>
+          <strong id="bag-subtotal">$0</strong>
+        </div>
+        <button id="bag-checkout-btn" class="primary-action-btn full-width" type="button">
+          Reserve allocation
+        </button>
+        <p id="bag-note" class="bag-note"></p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Profile Drawer -->
+  <aside
+    id="profile-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="profile-drawer-title"
+    hidden
+  >
+    <div class="drawer-header">
+      <h3 id="profile-drawer-title" class="drawer-title">Member Profile</h3>
+      <button class="drawer-close-btn" type="button" data-close-drawer aria-label="Close profile drawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div class="profile-card">
+        <div class="profile-avatar" aria-hidden="true">S</div>
+        <div>
+          <p class="profile-name">Guest Explorer</p>
+          <p class="profile-status">Offline archive preview</p>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <p class="drawer-section-label">Session</p>
+        <p class="profile-copy">
+          Your bag selections and display preferences stay locally in this browser session. Account sign-in is disabled in preview mode.
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <script src="./products.js" defer></script>
+  <script src="./renderer3d.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>
