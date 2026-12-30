@@ -1,10 +1,14 @@
 /**
  * Shyllows — Minimal Framed 3D Badge Stage Controller
  *
- * Drives the WebGL sculpted silver ID badge holder, direct lighting reveal,
- * Front / Edge / Back orbit transitions, deep-sea video loop backdrop slot
- * (ready for ./assets/jellyfish-loop.webm + live local file preview),
- * proximity-glow bottom dock, and minimal Index/Menu/Bag/Profile drawers.
+ * Orchestrates:
+ *   - Brief opening slide/wipe reveal (fixed 100vh, no vertical scroll)
+ *   - Cursor-driven Flashlight mode (activates automatically after opening wipe;
+ *     soft radial beam reveals the stage while dimming surrounding UI until hovered)
+ *   - Backlight: On / Off toggle on the exact same sculpted badge holder & orbit
+ *   - Natural horizontal orbit (right rotates right) & Front/Edge/Back presets
+ *   - Deep-sea video loop backdrop slot (./assets/jellyfish-loop.webm + local preview)
+ *   - Minimal white-accent proximity-glow bottom dock & drawers
  */
 
 (() => {
@@ -13,20 +17,19 @@
   const root = document.documentElement;
   const body = document.body;
 
-  // Real hardware catalog (only the sculpted ID badge holder, zero fake placeholders)
   const EDITIONS = [
     {
       id: 'bio-frame-chrome',
       finish: 'chrome',
       name: 'Bio-Frame 01 · Liquid Silver',
-      meta: 'Electroformed silver · Ice-blue edge LED',
+      meta: 'Electroformed silver · Toggleable blue edge LED',
       action: 'front',
     },
     {
       id: 'bio-frame-obsidian',
       finish: 'obsidian',
       name: 'Bio-Frame 01 · Dark Pewter',
-      meta: 'Smoked gunmetal chrome · Ice-blue edge LED',
+      meta: 'Smoked gunmetal chrome · Toggleable blue edge LED',
       action: 'front',
     },
     {
@@ -39,6 +42,7 @@
   ];
 
   // DOM references
+  const openingWipe = document.getElementById('opening-wipe');
   const backdropVideo = document.getElementById('backdrop-video');
   const stageFrame = document.getElementById('stage-frame');
   const badgeCanvas = document.getElementById('badge-stage-canvas');
@@ -48,6 +52,10 @@
   const viewButtons = Array.from(document.querySelectorAll('.view-btn'));
   const drawerViewButtons = Array.from(document.querySelectorAll('[data-drawer-view]'));
   const finishButtons = Array.from(document.querySelectorAll('[data-finish]'));
+  const backlightToggle = document.getElementById('backlight-toggle');
+  const backlightLabel = document.getElementById('backlight-label');
+  const menuBacklightToggle = document.getElementById('menu-backlight-toggle');
+  const menuBacklightTitle = document.getElementById('menu-backlight-title');
   const pulseBtn = document.getElementById('pulse-btn');
   const menuPulseBtn = document.getElementById('menu-pulse-btn');
   const beamToggle = document.getElementById('beam-toggle');
@@ -92,18 +100,26 @@
   // State
   const motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reducedMotion = motionMedia.matches;
-  let beamActive = false;
+  let flashlightActive = false;
+  let backlightOn = true;
   let activeView = 'front';
   let activeFinish = 'chrome';
   let activeDrawer = null;
   let lastTriggerEl = null;
   let localVideoUrl = null;
+  let openingFinished = false;
+
+  // Smooth damped pointer tracking for Flashlight beam & proximity dock
+  let targetBeamX = window.innerWidth * 0.5;
+  let targetBeamY = window.innerHeight * 0.48;
+  let beamX = targetBeamX;
+  let beamY = targetBeamY;
   let pointerX = -9999;
   let pointerY = -9999;
   let hasPointer = false;
   let pulseDockGlow = 0;
 
-  const bag = new Map(); // editionId -> quantity
+  const bag = new Map();
   const clamp = (v, min, max) => (v < min ? min : v > max ? max : v);
 
   // ============================================================
@@ -135,6 +151,8 @@
     badge3d = new window.ShyllowsBadge3D(badgeCanvas, {
       reducedMotion,
       finish: activeFinish,
+      backlightOn,
+      flashlight: flashlightActive,
       onFallback: showWebGLFallback,
       onViewChange: syncViewButtons,
     });
@@ -142,7 +160,6 @@
     showWebGLFallback('Renderer script missing');
   }
 
-  // Camera switcher controls
   viewButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       const view = btn.dataset.view;
@@ -160,7 +177,6 @@
     });
   });
 
-  // Metal finish switcher
   function setFinish(finish) {
     activeFinish = finish === 'obsidian' ? 'obsidian' : 'chrome';
     finishButtons.forEach((btn) => {
@@ -173,16 +189,16 @@
     btn.addEventListener('click', () => setFinish(btn.dataset.finish));
   });
 
-  // Keyboard orbit support on focused stage
+  // Keyboard orbit controls (horizontal direction matches natural drag-right -> rotate-right)
   if (stageFrame) {
     stageFrame.addEventListener('keydown', (e) => {
       if (!badge3d) return;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        badge3d.nudgeOrbit(-0.34, 0);
+        badge3d.nudgeOrbit(0.34, 0);
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        badge3d.nudgeOrbit(0.34, 0);
+        badge3d.nudgeOrbit(-0.34, 0);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         badge3d.nudgeOrbit(0, -0.2);
@@ -198,20 +214,51 @@
   }
 
   // ============================================================
-  // 2. Lighting Progression Cue, Beam Mode & Reduced Motion
+  // 2. Opening Wipe Reveal -> Automatic Flashlight Mode & Backlight
   // ============================================================
+
+  function applyFlashlight(next) {
+    flashlightActive = Boolean(next);
+    body.classList.toggle('flashlight-active', flashlightActive);
+    if (beamToggle) beamToggle.setAttribute('aria-pressed', String(flashlightActive));
+    if (menuBeamToggle) menuBeamToggle.setAttribute('aria-pressed', String(flashlightActive));
+    if (badge3d) badge3d.setFlashlight(flashlightActive);
+  }
+
+  function applyBacklight(next) {
+    backlightOn = Boolean(next);
+    const labelText = backlightOn ? 'Backlight: On' : 'Backlight: Off';
+    if (backlightToggle) backlightToggle.setAttribute('aria-pressed', String(backlightOn));
+    if (backlightLabel) backlightLabel.textContent = labelText;
+    if (menuBacklightToggle) menuBacklightToggle.setAttribute('aria-pressed', String(backlightOn));
+    if (menuBacklightTitle) menuBacklightTitle.textContent = labelText;
+    if (badge3d) badge3d.setBacklight(backlightOn);
+  }
+
+  function finishOpeningSequence() {
+    if (openingFinished) return;
+    openingFinished = true;
+    body.classList.remove('is-opening');
+    if (openingWipe) openingWipe.classList.add('is-done');
+    // Automatically transition into cursor-driven Flashlight mode after reveal
+    applyFlashlight(true);
+  }
+
+  if (reducedMotion || !openingWipe) {
+    finishOpeningSequence();
+  } else {
+    openingWipe.addEventListener('animationend', (e) => {
+      if (e.animationName === 'openingSlideUp') {
+        finishOpeningSequence();
+      }
+    });
+    // Fallback timer guarantees the reveal completes even if animation events are skipped
+    window.setTimeout(finishOpeningSequence, 1500);
+  }
 
   function triggerPulse() {
     if (badge3d) badge3d.replayLightingCue();
     pulseDockGlow = 1.0;
-  }
-
-  function applyBeam(next) {
-    beamActive = Boolean(next);
-    body.classList.toggle('beam-active', beamActive);
-    if (beamToggle) beamToggle.setAttribute('aria-pressed', String(beamActive));
-    if (menuBeamToggle) menuBeamToggle.setAttribute('aria-pressed', String(beamActive));
-    if (badge3d) badge3d.setFlashlight(beamActive);
   }
 
   function applyReducedMotion(next) {
@@ -219,6 +266,7 @@
     body.classList.toggle('reduced-motion', reducedMotion);
     if (menuMotionToggle) menuMotionToggle.setAttribute('aria-pressed', String(reducedMotion));
     if (badge3d) badge3d.setReducedMotion(reducedMotion);
+    if (reducedMotion) finishOpeningSequence();
     if (backdropVideo) {
       if (reducedMotion && !backdropVideo.paused) backdropVideo.pause();
       else if (!reducedMotion && backdropVideo.classList.contains('is-playing')) {
@@ -227,6 +275,8 @@
     }
   }
 
+  if (backlightToggle) backlightToggle.addEventListener('click', () => applyBacklight(!backlightOn));
+  if (menuBacklightToggle) menuBacklightToggle.addEventListener('click', () => applyBacklight(!backlightOn));
   if (pulseBtn) pulseBtn.addEventListener('click', triggerPulse);
   if (menuPulseBtn) {
     menuPulseBtn.addEventListener('click', () => {
@@ -234,8 +284,8 @@
       closeDrawers();
     });
   }
-  if (beamToggle) beamToggle.addEventListener('click', () => applyBeam(!beamActive));
-  if (menuBeamToggle) menuBeamToggle.addEventListener('click', () => applyBeam(!beamActive));
+  if (beamToggle) beamToggle.addEventListener('click', () => applyFlashlight(!flashlightActive));
+  if (menuBeamToggle) menuBeamToggle.addEventListener('click', () => applyFlashlight(!flashlightActive));
   if (menuMotionToggle) menuMotionToggle.addEventListener('click', () => applyReducedMotion(!reducedMotion));
   if (motionMedia.addEventListener) {
     motionMedia.addEventListener('change', (e) => applyReducedMotion(e.matches));
@@ -301,7 +351,6 @@
     if (clearBackdropBtn) clearBackdropBtn.hidden = true;
   }
 
-  // Only load configured loop URLs when enabled: true (avoids 404s before assets exist)
   const loopCfg = window.SHYLLOWS_CONFIG && window.SHYLLOWS_CONFIG.backdropLoop;
   if (loopCfg && loopCfg.enabled) {
     attachBackdropVideo(
@@ -330,7 +379,7 @@
   }
 
   // ============================================================
-  // 4. Minimal Bottom Dock Proximity-Reveal Glow
+  // 4. Smooth Flashlight Beam & Bottom Dock Proximity Glow
   // ============================================================
 
   window.addEventListener(
@@ -339,8 +388,8 @@
       hasPointer = true;
       pointerX = e.clientX;
       pointerY = e.clientY;
-      root.style.setProperty('--bx', `${e.clientX.toFixed(1)}px`);
-      root.style.setProperty('--by', `${e.clientY.toFixed(1)}px`);
+      targetBeamX = e.clientX;
+      targetBeamY = e.clientY;
     },
     { passive: true }
   );
@@ -348,9 +397,29 @@
   window.addEventListener('pointerleave', () => {
     pointerX = -9999;
     pointerY = -9999;
+    targetBeamX = window.innerWidth * 0.5;
+    targetBeamY = window.innerHeight * 0.48;
   });
 
-  function updateDockProximity() {
+  window.addEventListener(
+    'resize',
+    () => {
+      if (!hasPointer) {
+        targetBeamX = window.innerWidth * 0.5;
+        targetBeamY = window.innerHeight * 0.48;
+      }
+    },
+    { passive: true }
+  );
+
+  function updateBeamAndProximity() {
+    // Softly damp the radial flashlight spotlight
+    const lerp = reducedMotion ? 1.0 : 0.14;
+    beamX += (targetBeamX - beamX) * lerp;
+    beamY += (targetBeamY - beamY) * lerp;
+    root.style.setProperty('--bx', `${beamX.toFixed(1)}px`);
+    root.style.setProperty('--by', `${beamY.toFixed(1)}px`);
+
     if (pulseDockGlow > 0.005) {
       pulseDockGlow *= reducedMotion ? 0.5 : 0.96;
     } else {
@@ -374,10 +443,10 @@
       el.style.setProperty('--prox', eased.toFixed(3));
     }
 
-    window.requestAnimationFrame(updateDockProximity);
+    window.requestAnimationFrame(updateBeamAndProximity);
   }
 
-  window.requestAnimationFrame(updateDockProximity);
+  window.requestAnimationFrame(updateBeamAndProximity);
 
   // ============================================================
   // 5. Accessible Minimal Drawers (Index, Menu, Bag, Profile)
@@ -442,6 +511,7 @@
     });
   }
 
+  // Global keyboard shortcuts: Escape closes drawer, F toggles Flashlight, L toggles Backlight
   window.addEventListener('keydown', (e) => {
     const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     if (e.key === 'Escape' && activeDrawer) {
@@ -449,11 +519,13 @@
       closeDrawers();
     } else if ((e.key === 'f' || e.key === 'F') && !inField && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
-      applyBeam(!beamActive);
+      applyFlashlight(!flashlightActive);
+    } else if ((e.key === 'l' || e.key === 'L') && !inField && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      applyBacklight(!backlightOn);
     }
   });
 
-  // Search index rendering
   function renderSearch(query) {
     if (!searchResults || !searchEmpty) return;
     const q = (query || '').trim().toLowerCase();
@@ -488,7 +560,6 @@
     searchInput.addEventListener('input', (e) => renderSearch(e.target.value));
   }
 
-  // Bag rendering (local reservation state)
   function updateBagBadge() {
     let qtyTotal = 0;
     bag.forEach((q) => {
@@ -568,6 +639,7 @@
 
   // Boot
   applyReducedMotion(reducedMotion);
+  applyBacklight(backlightOn);
   syncViewButtons('front');
   renderSearch('');
   updateBagBadge();

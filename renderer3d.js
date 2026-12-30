@@ -3,14 +3,16 @@
  *
  * Renders the organic molten-silver bio-frame ID badge holder using a real-time
  * smooth-union (smin) SDF raymarcher in WebGL (GLSL ES 1.00 compatible across
- * WebGL 2.0 and WebGL 1.0). Matches both the front & back physical mockups:
- *   - Sculpted organic chrome perimeter with sweeping top-left / top-right horns
- *   - Top arched lanyard bail with oblong cutout + chrome swivel lobster clasp
- *   - Back Voronoi/root-like silver webbing cage cradling the matte-black battery
- *     module (with recessed slide switch) and twin red/black micro wires
- *   - Recessed electric-blue glowing LED inner channel with volumetric spill
- *   - Frosted polycarbonate backing + high-res Shyllows access pass front insert
- *   - Atmospheric haze, twin emissive corner/wingtip streaks, and lighting cue
+ * WebGL 2.0 and WebGL 1.0).
+ *
+ * Features:
+ *   - Toggleable blue perimeter LED backlight (uBacklight) on the exact same
+ *     geometry & orbit state, softening horn edge streaks when Off
+ *   - Natural horizontal (yaw) drag orbit while preserving vertical (pitch)
+ *   - Clamped/re-sculpted molten corner horns (no stretched spikes)
+ *   - Sharpened, sRGB-decoded, ACES tone-mapped smoked-titanium front pass
+ *   - Mipmapped + anisotropic texture filtering (when supported)
+ *   - Front/Edge/Back presets, Finish toggle, Lighting cue, and WebGL fallback
  */
 
 window.ShyllowsBadge3D = class ShyllowsBadge3D {
@@ -44,7 +46,11 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     this.pointerNormX = 0.0;
     this.pointerNormY = 0.0;
     this.pointerActive = 0.0;
-    this.flashlight = false;
+    this.flashlight = Boolean(options.flashlight);
+
+    // Toggleable blue perimeter LED backlight (1 = On, 0 = Off)
+    this.backlightOn = options.backlightOn !== false;
+    this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
 
     // Lighting progression / reveal state (0 -> 1 on load or replay)
     this.reveal = this.reducedMotion ? 1.0 : 0.0;
@@ -65,8 +71,9 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
   }
 
   /**
-   * Builds a crisp, high-res Shyllows access pass texture on an offscreen canvas.
-   * Uses clean brand-only typography (no personal ID photos or private PII).
+   * Builds a rich, high-contrast smoked-titanium Shyllows access pass texture.
+   * Deep midtones + crisp white/silver inks prevent washed-out glare under glass.
+   * Uses brand-only typography (no personal ID photos or private PII).
    */
   createCardTextureCanvas() {
     const cw = 1024;
@@ -76,167 +83,159 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     c.height = ch;
     const ctx = c.getContext('2d');
 
-    // Pearlescent frosted silver-slate metallic base
+    // Deep brushed slate-titanium substrate (prevents chalky blowout under specular glass)
     const base = ctx.createLinearGradient(0, 0, cw, ch);
-    base.addColorStop(0, '#c8d6e6');
-    base.addColorStop(0.28, '#eaf1f8');
-    base.addColorStop(0.54, '#bac9dc');
-    base.addColorStop(0.82, '#dbe7f3');
-    base.addColorStop(1, '#98adc4');
+    base.addColorStop(0, '#141a24');
+    base.addColorStop(0.28, '#232c3a');
+    base.addColorStop(0.52, '#18202c');
+    base.addColorStop(0.78, '#283242');
+    base.addColorStop(1, '#10151e');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, cw, ch);
 
-    // Subtle cool cyan-blue frosted edge bleed
-    const leftBleed = ctx.createLinearGradient(0, 0, 170, 0);
-    leftBleed.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
-    leftBleed.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = leftBleed;
-    ctx.fillRect(0, 0, 170, ch);
-
-    const rightBleed = ctx.createLinearGradient(cw, 0, cw - 170, 0);
-    rightBleed.addColorStop(0, 'rgba(56, 189, 248, 0.42)');
-    rightBleed.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = rightBleed;
-    ctx.fillRect(cw - 170, 0, 170, ch);
-
-    // Subtle brushed horizontal micro-grain
-    ctx.save();
-    for (let y = 0; y < ch; y += 3) {
-      ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(15,30,55,0.03)';
+    // Fine brushed horizontal grain for physical anodized texture
+    for (let y = 0; y < ch; y += 2) {
+      ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.075)';
       ctx.fillRect(0, y, cw, 1);
     }
-    ctx.restore();
 
-    // Diagonal translucent glass/holographic band
-    const holo = ctx.createLinearGradient(120, 0, 880, ch);
-    holo.addColorStop(0, 'rgba(255,255,255,0)');
-    holo.addColorStop(0.42, 'rgba(186, 230, 253, 0.25)');
-    holo.addColorStop(0.5, 'rgba(255, 255, 255, 0.34)');
-    holo.addColorStop(0.58, 'rgba(167, 139, 250, 0.16)');
-    holo.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = holo;
+    // Restrained diagonal satin specular sheen
+    const sheen = ctx.createLinearGradient(140, 0, 860, ch);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.45, 'rgba(255,255,255,0.045)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.095)');
+    sheen.addColorStop(0.55, 'rgba(255,255,255,0.035)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, cw, ch);
 
-    // Header deep obsidian-blue bar accent
-    const bar = ctx.createLinearGradient(68, 56, cw - 68, 56);
-    bar.addColorStop(0, '#0a1628');
-    bar.addColorStop(0.65, '#0e2444');
-    bar.addColorStop(1, '#103363');
-    ctx.fillStyle = bar;
-    ctx.fillRect(68, 56, 268, 56);
+    // Subtle dark recessed outer border
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(26, 26, cw - 52, ch - 52);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(30, 30, cw - 60, ch - 60);
 
-    // Inner crest emblem
+    // Top-left dark obsidian brand plate
+    ctx.fillStyle = '#070a0f';
+    ctx.fillRect(68, 56, 286, 62);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(68, 56, 286, 62);
+
+    // Crisp white crest emblem
     ctx.save();
-    ctx.strokeStyle = '#7dd3fc';
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(106, 84, 16, 0, Math.PI * 2);
+    ctx.arc(108, 87, 17, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(95, 85);
-    ctx.bezierCurveTo(100, 77, 105, 77, 106, 85);
-    ctx.bezierCurveTo(108, 92, 113, 92, 117, 84);
+    ctx.moveTo(96, 88);
+    ctx.bezierCurveTo(101, 79, 106, 79, 108, 88);
+    ctx.bezierCurveTo(110, 96, 115, 96, 120, 87);
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = '#f0f7ff';
-    ctx.font = '600 28px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 30px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SHYLLOWS', 138, 85);
+    ctx.fillText('SHYLLOWS', 142, 88);
 
-    // Top-right barcode motif
-    ctx.fillStyle = 'rgba(10, 22, 40, 0.85)';
-    const bxStart = 696;
-    const bxWidths = [3, 1, 2, 4, 1, 3, 2, 1, 3, 2, 1, 4, 2, 1, 2, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 3, 2, 4, 1, 2, 1, 3];
+    // Top-right crisp high-contrast barcode strip
+    ctx.fillStyle = '#070a0f';
+    ctx.fillRect(684, 56, 272, 66);
+    ctx.fillStyle = '#f1f5f9';
+    const bxStart = 700;
+    const bxWidths = [3, 1, 2, 4, 1, 3, 2, 1, 3, 2, 1, 4, 2, 1, 2, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 3, 2, 3];
     let bx = bxStart;
     bxWidths.forEach((w, idx) => {
-      if (idx % 2 === 0) ctx.fillRect(bx, 56, w * 3.1, 66);
-      bx += w * 3.1 + 3.2;
+      if (idx % 2 === 0) ctx.fillRect(bx, 66, w * 2.95, 46);
+      bx += w * 2.95 + 3.1;
     });
-    ctx.font = '500 20px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillStyle = '#15253c';
+    ctx.font = '600 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.86)';
     ctx.fillText('SHY-01 // 2026', bxStart + 2, 146);
 
-    // Frosted portrait / chip bay on left
-    const chipX = 72;
-    const chipY = 178;
-    const chipW = 196;
-    const chipH = 248;
+    // Left optical bay plate
+    const chipX = 70;
+    const chipY = 176;
+    const chipW = 200;
+    const chipH = 256;
     const chipGrad = ctx.createLinearGradient(chipX, chipY, chipX + chipW, chipY + chipH);
-    chipGrad.addColorStop(0, '#091526');
-    chipGrad.addColorStop(0.55, '#112948');
-    chipGrad.addColorStop(1, '#081220');
+    chipGrad.addColorStop(0, '#070a10');
+    chipGrad.addColorStop(0.55, '#0f1622');
+    chipGrad.addColorStop(1, '#06080d');
     ctx.fillStyle = chipGrad;
     ctx.fillRect(chipX, chipY, chipW, chipH);
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 2.4;
     ctx.strokeRect(chipX, chipY, chipW, chipH);
 
-    // Abstract deep-sea wave emblem inside left bay
+    // Crisp monochrome wave crest inside left bay
     ctx.save();
-    ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+    ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 3.2;
     for (let i = 0; i < 4; i += 1) {
       const yy = chipY + 86 + i * 24;
       ctx.beginPath();
       ctx.moveTo(chipX + 34, yy);
-      ctx.bezierCurveTo(chipX + 74, yy - 16, chipX + 122, yy + 16, chipX + 162, yy);
-      ctx.globalAlpha = 1 - i * 0.2;
+      ctx.bezierCurveTo(chipX + 74, yy - 16, chipX + 126, yy + 16, chipX + 166, yy);
+      ctx.globalAlpha = 0.95 - i * 0.2;
       ctx.stroke();
     }
-    ctx.globalAlpha = 0.72;
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = '500 17px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.globalAlpha = 0.86;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('EDITION 01', chipX + chipW / 2, chipY + chipH - 30);
     ctx.restore();
 
-    // Right column clean minimal edition typography
+    // Right column ultra-sharp white/silver typography
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#071324';
-    ctx.font = '600 44px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText('BIO-FRAME', 316, 214);
-    ctx.font = '300 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillStyle = '#1e3a5f';
-    ctx.fillText('ID BADGE HOLDER', 316, 258);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 48px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('BIO-FRAME', 314, 212);
+    ctx.font = '400 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.84)';
+    ctx.fillText('ID BADGE HOLDER', 314, 260);
+
+    // Subtle divider hairline
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(314, 292, 636, 2);
 
     const rows = [
       ['FINISH', 'ELECTROFORMED SILVER'],
-      ['CORE', 'ICE-BLUE EDGE LED'],
+      ['CORE', 'EDGE-LIT LED CHANNEL'],
       ['WINDOW', 'FROSTED POLYCARBONATE'],
       ['FORMAT', 'CR80 LANDSCAPE · 86 × 54'],
     ];
-    let ry = 326;
+    let ry = 328;
     rows.forEach(([k, v]) => {
-      ctx.fillStyle = 'rgba(14, 32, 58, 0.78)';
-      ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(k, 316, ry);
-      ctx.fillStyle = '#071324';
-      ctx.font = '600 19px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+      ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText(k, 314, ry);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 20px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillText(v, 444, ry);
-      ry += 33;
+      ry += 34;
     });
 
-    // Bottom metallic band
-    const foot = ctx.createLinearGradient(0, 492, cw, 492);
-    foot.addColorStop(0, '#07182c');
-    foot.addColorStop(0.5, '#0c294a');
-    foot.addColorStop(1, '#07182c');
-    ctx.fillStyle = foot;
-    ctx.fillRect(68, 490, cw - 136, 56);
-    ctx.fillStyle = '#bae6fd';
-    ctx.font = '500 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+    // Bottom dark metallic nameplate band
+    ctx.fillStyle = '#070a0f';
+    ctx.fillRect(68, 492, cw - 136, 56);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(68, 492, cw - 136, 56);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 20px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('ABYSSAL ARCHIVE · LIQUID METAL HARDWARE', cw / 2, 519);
+    ctx.fillText('ABYSSAL ARCHIVE · LIQUID METAL HARDWARE', cw / 2, 521);
 
-    ctx.fillStyle = 'rgba(15, 32, 56, 0.58)';
-    ctx.font = '500 14px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText('EDGE-LIT OPTICAL DIFFUSER · SNAP-LOCK REAR WEB CAGE', cw / 2, 578);
-
-    // Subtle crisp inner hairline frame
-    ctx.strokeStyle = 'rgba(15, 35, 65, 0.24)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(24, 24, cw - 48, ch - 48);
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.62)';
+    ctx.font = '500 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillText('REAR WEB CAGE · SNAP-LOCK BATTERY CAPSULE · DUAL WIRE FEED', cw / 2, 580);
 
     return c;
   }
@@ -265,7 +264,10 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         premultipliedAlpha: false,
         powerPreference: 'high-performance',
       };
-      gl = this.canvas.getContext('webgl2', opts) || this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
+      gl =
+        this.canvas.getContext('webgl2', opts) ||
+        this.canvas.getContext('webgl', opts) ||
+        this.canvas.getContext('experimental-webgl', opts);
     } catch (err) {
       this.onFallback(err && err.message ? err.message : 'WebGL unavailable');
       return false;
@@ -297,6 +299,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
       uniform float uPitch;
       uniform float uZoom;
       uniform float uReveal;
+      uniform float uBacklight;
       uniform float uFlashlight;
       uniform vec2 uPointer;
       uniform float uPointerActive;
@@ -343,12 +346,12 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         return length(q) - t.y;
       }
 
-      // Smooth organic molten metal modulation
+      // Smooth organic molten metal modulation (tightly bounded so corners never stretch)
       float moltenNoise(vec3 p) {
         float n = sin(p.x * 9.5 + p.y * 5.2) * cos(p.y * 10.4 - p.z * 7.8) * 0.55;
         n += sin(p.x * 19.0 - p.z * 14.0 + 1.4) * sin(p.y * 17.5 + p.x * 6.0) * 0.28;
         n += cos(p.y * 29.0 + p.x * 11.0 - p.z * 9.0) * 0.14;
-        return n;
+        return clamp(n, -1.0, 1.0);
       }
 
       mat2 rot2(float a) {
@@ -356,52 +359,49 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         return mat2(c, -s, s, c);
       }
 
-      // Inner electric-blue LED channel distance (used for both emissive strip & metal bounce)
+      // Inner electric-blue LED channel distance
       float sdInnerLED(vec3 p) {
         float d2 = abs(sdRoundBox2D(p.xy, vec2(0.842, 0.522), 0.075));
         return length(vec2(d2, p.z)) - 0.024;
       }
 
       // ---------- Complete Physical Badge Holder SDF ----------
-      // Returns vec2(signedDistance, materialID)
       // 1 = molten silver chrome, 2 = matte black battery pack,
-      // 3 = red wire, 4 = black wire, 5 = glowing blue LED rim, 6 = card/acrylic slab
+      // 3 = red wire, 4 = black wire, 5 = inner LED diffuser channel, 6 = card/acrylic slab
       vec2 mapScene(vec3 p) {
-        // Slight shift so top lobster clasp balances cleanly in view
         vec3 q = p - vec3(0.0, -0.06, 0.0);
 
-        float disp = moltenNoise(q) * 0.017;
+        float disp = clamp(moltenNoise(q) * 0.014, -0.015, 0.015);
 
         // 1. Molten outer rectangular frame ring
         float rimDist2 = abs(sdRoundBox2D(q.xy, vec2(0.915, 0.595), 0.105));
         float frameTube = length(vec2(rimDist2, q.z * 0.86)) - (0.095 + disp);
 
-        // Front & back subtle sculptural thickness swell along the edges
-        float cornerGlow = smoothstep(0.5, 1.05, length(q.xy * vec2(0.9, 1.15)));
-        frameTube -= cornerGlow * 0.009;
+        // Subtle clamped sculptural swell at the corners
+        float cornerGlow = smoothstep(0.55, 1.02, length(q.xy * vec2(0.9, 1.15)));
+        frameTube -= clamp(cornerGlow, 0.0, 1.0) * 0.008;
 
         float dSilver = frameTube;
 
         // Top arched lanyard bail with oblong slot cutout
         vec3 bailP = q - vec3(0.0, 0.72, 0.0);
-        float bailOuter = sdRoundBox3D(bailP, vec3(0.29, 0.175, 0.070), 0.115) + moltenNoise(bailP * 1.4) * 0.011;
+        float bailOuter = sdRoundBox3D(bailP, vec3(0.29, 0.175, 0.070), 0.115) + clamp(moltenNoise(bailP * 1.4) * 0.009, -0.01, 0.01);
         dSilver = smin(dSilver, bailOuter, 0.062);
         float bailHole = sdRoundBox3D(bailP - vec3(0.0, 0.015, 0.0), vec3(0.165, 0.056, 0.28), 0.048);
         dSilver = smax(dSilver, -bailHole, 0.020);
 
-        // Sculpted molten corner horns (matching front & back mockups with organic liquid curve)
-        // Top-left sweeping horn
-        float hTL1 = sdTaperedCap(q, vec3(-0.80, 0.56, 0.045), vec3(-0.97, 0.70, 0.020), 0.068, 0.038);
-        float hTL2 = sdTaperedCap(q, vec3(-0.97, 0.70, 0.020), vec3(-1.14, 0.87, -0.025), 0.038, 0.008);
-        // Top-right sweeping wingtip horn
-        float hTR1 = sdTaperedCap(q, vec3(0.82, 0.56, 0.028), vec3(1.02, 0.69, -0.002), 0.064, 0.034);
-        float hTR2 = sdTaperedCap(q, vec3(1.02, 0.69, -0.002), vec3(1.24, 0.64, -0.030), 0.034, 0.007);
-        // Secondary upright back-right spur visible from rear view
-        float hBackSpur = sdTaperedCap(q, vec3(0.46, 0.59, -0.035), vec3(0.62, 0.75, -0.055), 0.044, 0.009);
+        // Re-sculpted & clamped corner crests (hug bezel silhouette organically — zero stretched spikes)
+        float hTL1 = sdTaperedCap(q, vec3(-0.83, 0.56, 0.042), vec3(-0.95, 0.65, 0.024), 0.068, 0.044);
+        float hTL2 = sdTaperedCap(q, vec3(-0.95, 0.65, 0.024), vec3(-1.02, 0.72, 0.006), 0.044, 0.020);
 
-        dSilver = smin(dSilver, min(hTL1, hTL2), 0.072);
-        dSilver = smin(dSilver, min(hTR1, hTR2), 0.072);
-        dSilver = smin(dSilver, hBackSpur, 0.060);
+        float hTR1 = sdTaperedCap(q, vec3(0.84, 0.56, 0.028), vec3(0.96, 0.63, 0.012), 0.064, 0.040);
+        float hTR2 = sdTaperedCap(q, vec3(0.96, 0.63, 0.012), vec3(1.05, 0.61, -0.004), 0.040, 0.019);
+
+        float hBackSpur = sdTaperedCap(q, vec3(0.48, 0.58, -0.032), vec3(0.58, 0.67, -0.042), 0.042, 0.020);
+
+        dSilver = smin(dSilver, min(hTL1, hTL2), 0.066);
+        dSilver = smin(dSilver, min(hTR1, hTR2), 0.066);
+        dSilver = smin(dSilver, hBackSpur, 0.056);
 
         // Front delicate perimeter bio-tendrils hugging the bezel edges
         if (q.z > -0.08) {
@@ -422,14 +422,12 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         float dWireB = 1e5;
 
         if (q.z < 0.05) {
-          // Battery housing cradle ring (matches lower-center back mockup)
           vec3 bp = q - vec3(0.05, -0.28, -0.105);
           float cradleOuter = sdRoundBox3D(bp, vec3(0.32, 0.24, 0.055), 0.09);
           float cradleCut = sdRoundBox3D(bp, vec3(0.255, 0.185, 0.15), 0.065);
           float cradle = smax(cradleOuter, -cradleCut, 0.022);
           dSilver = smin(dSilver, cradle, 0.048);
 
-          // Left upper & middle branching silver web roots (every tip anchored end-to-end)
           float b1 = sdTaperedCap(q, vec3(-0.18, -0.10, -0.106), vec3(-0.44, 0.16, -0.118), 0.046, 0.036);
           float b2 = sdTaperedCap(q, vec3(-0.44, 0.16, -0.118), vec3(-0.91, 0.44, -0.094), 0.036, 0.042);
           float b3 = sdTaperedCap(q, vec3(-0.44, 0.16, -0.118), vec3(-0.46, 0.60, -0.094), 0.032, 0.038);
@@ -437,13 +435,11 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           float b5 = sdTaperedCap(q, vec3(-0.24, -0.18, -0.106), vec3(-0.58, 0.25, -0.114), 0.030, 0.028);
           float b6 = sdTaperedCap(q, vec3(-0.18, -0.44, -0.106), vec3(-0.56, -0.60, -0.094), 0.036, 0.042);
 
-          // Central upper arches connecting directly into top rim & flanking branches
           float b7 = sdTaperedCap(q, vec3(-0.04, -0.05, -0.108), vec3(-0.12, 0.26, -0.120), 0.040, 0.032);
           float b8 = sdTaperedCap(q, vec3(-0.12, 0.26, -0.120), vec3(-0.02, 0.60, -0.094), 0.032, 0.038);
           float b9 = sdTaperedCap(q, vec3(-0.12, 0.26, -0.120), vec3(0.45, 0.19, -0.118), 0.028, 0.030);
           float b9b = sdTaperedCap(q, vec3(-0.12, 0.26, -0.120), vec3(-0.44, 0.16, -0.118), 0.026, 0.028);
 
-          // Right upper & lower branching roots (every tip anchored end-to-end)
           float b10 = sdTaperedCap(q, vec3(0.22, -0.10, -0.106), vec3(0.45, 0.19, -0.118), 0.044, 0.036);
           float b11 = sdTaperedCap(q, vec3(0.45, 0.19, -0.118), vec3(0.92, 0.42, -0.094), 0.034, 0.042);
           float b12 = sdTaperedCap(q, vec3(0.45, 0.19, -0.118), vec3(0.32, 0.60, -0.094), 0.032, 0.038);
@@ -461,18 +457,16 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           );
           dSilver = smin(dSilver, web, 0.052);
 
-          // Matte-black D-shaped / oval battery module with recessed switch cutout
+          // Matte-black battery module with recessed switch cutout
           vec3 battMain = q - vec3(0.05, -0.28, -0.108);
           float battBody = sdRoundBox3D(battMain, vec3(0.26, 0.19, 0.068), 0.055);
-          // Smoothly round the right half into a capsule curve
           float battCap = length(vec2(max(battMain.x - 0.06, 0.0), battMain.y)) - 0.185;
           battBody = max(battBody, max(battCap, abs(battMain.z) - 0.068));
-          // Small recessed rectangular slide switch groove on right-center face
           float swGroove = sdRoundBox3D(battMain - vec3(0.08, 0.0, -0.062), vec3(0.048, 0.034, 0.022), 0.01);
           float swKnob = sdRoundBox3D(battMain - vec3(0.062, 0.0, -0.064), vec3(0.022, 0.024, 0.018), 0.006);
           dBatt = min(smax(battBody, -swGroove, 0.005), swKnob);
 
-          // Twin red & black micro wires arching cleanly from battery all the way into left silver frame
+          // Twin red & black micro wires arching cleanly into left silver frame
           float wr1 = sdTaperedCap(q, vec3(-0.20, -0.24, -0.118), vec3(-0.56, -0.17, -0.106), 0.015, 0.015);
           float wr2 = sdTaperedCap(q, vec3(-0.56, -0.17, -0.106), vec3(-0.92, -0.10, -0.048), 0.015, 0.015);
           dWireR = smin(wr1, wr2, 0.028);
@@ -494,13 +488,9 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           dSilver = min(dSilver, hardware);
         }
 
-        // Inner glowing electric-blue LED rim channel
         float dLED = sdInnerLED(q);
-
-        // Flat inner card / frosted acrylic core slab
         float dCard = sdRoundBox3D(q, vec3(0.84, 0.52, 0.028), 0.065);
 
-        // Material selection
         vec2 res = vec2(dSilver, 1.0);
         if (dCard < res.x) res = vec2(dCard, 6.0);
         if (dLED < res.x) res = vec2(dLED, 5.0);
@@ -522,41 +512,40 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
 
       // High-contrast studio HDRI-like environment map for authentic liquid mercury chrome
       vec3 sampleEnv(vec3 R, float lightSweep) {
-        // Deep velvet-black negative fill creates realistic silver/chrome separation
-        vec3 col = vec3(0.015, 0.018, 0.024);
+        vec3 col = vec3(0.014, 0.016, 0.020);
 
         // Crisp overhead silver-white studio softbox ribbon
         float stripCoord = R.y * 0.88 + R.x * 0.34 + lightSweep * 0.35;
         float topBox = smoothstep(0.30, 0.78, R.y) * smoothstep(0.38, 0.03, abs(R.x * 0.65 - 0.10 - lightSweep * 0.4));
-        col += vec3(1.0, 1.0, 1.02) * topBox * 2.55;
+        col += vec3(1.0, 1.0, 1.0) * topBox * 2.45;
 
-        // Sharp silver horizon reflection bands + crisp dark separation between bands
+        // Sharp horizon chrome reflection bands + velvet negative fill band
         float band1 = exp(-pow((stripCoord - 0.24) * 11.0, 2.0));
         float band2 = exp(-pow((R.y + 0.22 + R.x * 0.12) * 12.5, 2.0));
-        float darkBand = 1.0 - 0.85 * exp(-pow((R.y + 0.04) * 14.0, 2.0));
-        col += vec3(0.90, 0.93, 0.98) * band1 * 1.15;
-        col += vec3(0.68, 0.76, 0.88) * band2 * 0.72;
+        float darkBand = 1.0 - 0.84 * exp(-pow((R.y + 0.04) * 14.0, 2.0));
+        col += vec3(0.88, 0.91, 0.95) * band1 * 1.15;
+        col += vec3(0.66, 0.72, 0.80) * band2 * 0.70;
         col *= darkBand;
 
-        // Crisp side studio strip lights (neutral silver-white with faint ice tint)
+        // Neutral silver side studio strip reflectors
         float leftStrip = exp(-pow((R.x + 0.88) * 6.5, 2.0)) * smoothstep(-0.6, 0.75, R.y);
         float rightStrip = exp(-pow((R.x - 0.88) * 6.5, 2.0)) * smoothstep(-0.5, 0.82, R.y);
-        col += vec3(0.84, 0.92, 1.0) * leftStrip * 1.45;
-        col += vec3(0.92, 0.95, 1.0) * rightStrip * 1.35;
+        col += vec3(0.86, 0.90, 0.96) * leftStrip * 1.38;
+        col += vec3(0.92, 0.94, 0.98) * rightStrip * 1.32;
 
-        // Subtle warm-ivory pinpoint specular highlight (wingtip cue echo)
+        // Subtle warm-ivory pinpoint specular highlight
         vec3 warmDir = normalize(vec3(0.68, 0.62, 0.42));
-        float warmSpec = pow(max(dot(R, warmDir), 0.0), 48.0);
-        col += vec3(1.0, 0.94, 0.82) * warmSpec * 0.95;
+        float warmSpec = pow(max(dot(R, warmDir), 0.0), 50.0);
+        col += vec3(1.0, 0.95, 0.86) * warmSpec * 0.82;
 
-        // Restrained cool electric-blue bounce strictly from below
+        // Restrained cool bounce strictly when backlight is enabled
         float lowGlow = smoothstep(-0.28, -0.92, R.y);
-        col += vec3(0.14, 0.36, 0.85) * lowGlow * 0.55;
+        vec3 lowTint = mix(vec3(0.14, 0.15, 0.18), vec3(0.14, 0.36, 0.85), uBacklight);
+        col += lowTint * lowGlow * mix(0.28, 0.56, uBacklight);
 
         return col;
       }
 
-      // 2D projection helper for emissive horn-tip wingtip streaks
       vec2 projectWorld(vec3 wp, vec3 ro, vec3 fwd, vec3 right, vec3 up, float fovScale) {
         vec3 rel = wp - ro;
         float z = max(dot(rel, fwd), 0.05);
@@ -576,11 +565,10 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
         float fovScale = 0.78;
 
-        // Build smooth orbiting camera centered comfortably below top UI pill
+        // Orbiting camera centered cleanly below top controls
         vec3 roLocal = vec3(0.0, 0.0, uZoom);
         mat2 rx = rot2(uPitch);
         mat2 ry = rot2(uYaw);
-
         roLocal.yz = rx * roLocal.yz;
         roLocal.xz = ry * roLocal.xz;
         vec3 ro = roLocal + vec3(0.0, 0.28, 0.0);
@@ -591,26 +579,27 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         vec3 up = cross(right, fwd);
         vec3 rd = normalize(fwd + (uv.x * right + uv.y * up) * fovScale);
 
-        // Reveal progression curves (direct entry, lighting ignition)
+        // Reveal progression curves
         float chromeRev = smoothstep(0.0, 0.58, uReveal);
         float ledRev = smoothstep(0.10, 0.72, uReveal);
         float sweepPhase = (1.0 - smoothstep(0.28, 1.0, uReveal)) * 2.2 - 0.25;
         float breathe = uReduced > 0.5 ? 1.0 : (0.94 + 0.06 * sin(uTime * 1.45));
-        float ledPower = ledRev * breathe * (1.0 + uFlashlight * 0.22);
+        float ledPower = ledRev * breathe * (1.0 + uFlashlight * 0.14) * uBacklight;
 
-        // Soft atmospheric volumetric haze behind focal silver badge
+        // Soft atmospheric haze behind focal badge (neutral when backlight is Off)
         float hazeDist = length((uv - vec2(0.0, -0.05)) * vec2(0.88, 1.12));
         vec3 col = vec3(0.0);
         float bgHaze = exp(-hazeDist * hazeDist * 3.4) * chromeRev;
         float bgCore = exp(-hazeDist * hazeDist * 10.5) * ledPower;
-        col += vec3(0.04, 0.11, 0.28) * bgHaze * 0.44;
+        vec3 hazeCol = mix(vec3(0.09, 0.10, 0.12), vec3(0.04, 0.11, 0.28), uBacklight);
+        col += hazeCol * bgHaze * mix(0.24, 0.44, uBacklight);
         col += vec3(0.12, 0.40, 0.92) * bgCore * 0.28;
-        float alpha = clamp(bgHaze * 0.36 + bgCore * 0.24, 0.0, 1.0);
+        float alpha = clamp(bgHaze * 0.34 + bgCore * 0.24, 0.0, 1.0);
 
         // Fast ray-sphere bounding check around badge + clasp
         vec3 bs = ro - vec3(0.0, 0.24, 0.0);
         float bProj = dot(bs, rd);
-        float bRad = 2.02;
+        float bRad = 1.92;
         float bDisc = bProj * bProj - (dot(bs, bs) - bRad * bRad);
 
         float t = 0.0;
@@ -618,6 +607,9 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         float glowAcc = 0.0;
         float tipAcc = 0.0;
         bool didHit = false;
+
+        vec3 tipWorldL = vec3(-1.02, 0.66, 0.006);
+        vec3 tipWorldR = vec3(1.05, 0.55, -0.004);
 
         if (bDisc > 0.0) {
           float sq = sqrt(bDisc);
@@ -628,14 +620,14 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
             vec3 pos = ro + rd * t;
             vec2 res = mapScene(pos);
 
-            // Accumulate volumetric electric-blue inner LED scatter
+            // Volumetric electric-blue inner LED scatter (zeroed when backlight is Off)
             float dLed = sdInnerLED(pos - vec3(0.0, -0.06, 0.0));
             glowAcc += (0.0020 / (0.024 + dLed * dLed * 6.0));
 
-            // Delicate icy glint aura around the two horn wingtips
-            float dTipL = length(pos - vec3(-1.14, 0.81, -0.025));
-            float dTipR = length(pos - vec3(1.24, 0.58, -0.030));
-            tipAcc += 0.0010 / (0.016 + min(dTipL, dTipR) * min(dTipL, dTipR) * 20.0);
+            // Subtle glint aura around clamped corner crests
+            float dTipL = length(pos - tipWorldL);
+            float dTipR = length(pos - tipWorldR);
+            tipAcc += 0.0008 / (0.020 + min(dTipL, dTipR) * min(dTipL, dTipR) * 22.0);
 
             if (res.x < 0.0022) {
               hit = res;
@@ -655,7 +647,6 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           float ndv = clamp(dot(n, v), 0.0, 1.0);
           float fresnel = pow(1.0 - ndv, 4.0);
 
-          // Primary studio key light + interactive flashlight inspection light
           vec3 keyDir = normalize(vec3(0.38, 0.74, 0.56));
           vec3 rimDir = normalize(vec3(-0.62, 0.25, -0.74));
           vec3 ptrPos = ro + (uPointer.x * right * 1.45 + uPointer.y * up * 1.25) * uZoom * 0.36;
@@ -665,7 +656,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           float diffRim = max(dot(n, rimDir), 0.0);
           float diffPtr = max(dot(n, ptrDir), 0.0) * uFlashlight * uPointerActive;
 
-          // Distance-based blue LED bounce lighting tightened to the inner channel & undersides
+          // Tight inner blue LED bounce (scales smoothly to 0 when Backlight: Off)
           vec3 qLocal = p - vec3(0.0, -0.06, 0.0);
           float ledDist = max(sdInnerLED(qLocal), 0.0);
           float ledBounce = exp(-ledDist * 7.6) * ledPower;
@@ -675,37 +666,35 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           vec3 surfCol = vec3(0.0);
 
           if (mat < 1.5) {
-            // Sculpted Liquid Silver Chrome (true neutral mercury finish + deep contrast)
-            vec3 baseMetal = mix(vec3(0.92, 0.94, 0.97), vec3(0.32, 0.36, 0.42), uDarkMetal);
+            // Sculpted Liquid Silver Chrome (high-contrast mercury finish)
+            vec3 baseMetal = mix(vec3(0.92, 0.94, 0.96), vec3(0.30, 0.33, 0.38), uDarkMetal);
             vec3 env = sampleEnv(R, sweepPhase);
 
             float specKey = pow(max(dot(R, keyDir), 0.0), 64.0);
             float specRim = pow(max(dot(R, rimDir), 0.0), 32.0);
             float specPtr = pow(max(dot(R, ptrDir), 0.0), 58.0) * uFlashlight * uPointerActive;
 
-            // Molten micro-cavity ambient occlusion for deep organic creases
-            float ao = clamp(0.54 + 0.46 * mapScene(p + n * 0.08).x / 0.08, 0.24, 1.0);
+            float ao = clamp(0.50 + 0.50 * mapScene(p + n * 0.08).x / 0.08, 0.22, 1.0);
 
             surfCol = baseMetal * env * ao * (0.90 + fresnel * 0.45);
-            surfCol += vec3(1.0, 1.0, 1.0) * specKey * 0.88;
-            surfCol += vec3(0.68, 0.86, 1.0) * specRim * 0.42;
-            surfCol += vec3(0.94, 0.98, 1.0) * specPtr * 1.45;
-            // Tight inner electric-blue reflection only on inner bevels & branch undersides
+            surfCol += vec3(1.0, 1.0, 1.0) * specKey * 0.92;
+            surfCol += mix(vec3(0.85, 0.87, 0.92), vec3(0.68, 0.86, 1.0), uBacklight) * specRim * 0.44;
+            surfCol += vec3(0.98, 0.99, 1.0) * specPtr * 1.35;
             surfCol += ledColor * ledBounce * (0.85 + fresnel * 0.45);
 
-            // Crisp metallic edge rim gleam
-            float edgeSheen = pow(1.0 - ndv, 3.6) * (0.20 + 0.28 * ledPower);
-            surfCol += vec3(0.76, 0.88, 1.0) * edgeSheen * 0.42;
+            float edgeSheen = pow(1.0 - ndv, 3.6) * (0.16 + 0.24 * ledPower);
+            vec3 edgeTint = mix(vec3(0.86, 0.88, 0.92), vec3(0.76, 0.88, 1.0), uBacklight);
+            surfCol += edgeTint * edgeSheen * 0.42;
             surfCol *= mix(0.28, 1.0, chromeRev);
 
           } else if (mat < 2.5) {
             // Matte-black polymer battery pack + embossed switch cap
-            vec3 baseMatte = vec3(0.050, 0.055, 0.065);
+            vec3 baseMatte = vec3(0.045, 0.048, 0.056);
             float specSoft = pow(max(dot(R, keyDir), 0.0), 14.0);
             float specPtr = pow(max(dot(R, ptrDir), 0.0), 18.0) * uFlashlight * uPointerActive;
             float ridge = smoothstep(0.0, 0.02, abs(qLocal.x + 0.08) - 0.01) * 0.02;
             surfCol = baseMatte * (0.42 + 0.85 * diffKey + 0.4 * diffRim + diffPtr * 1.25);
-            surfCol += vec3(0.18, 0.22, 0.28) * (specSoft * 0.25 + specPtr * 0.42 + fresnel * 0.22 + ridge);
+            surfCol += vec3(0.18, 0.20, 0.24) * (specSoft * 0.25 + specPtr * 0.42 + fresnel * 0.22 + ridge);
             surfCol += ledColor * ledBounce * 0.40;
             surfCol *= mix(0.2, 1.0, chromeRev);
 
@@ -720,16 +709,18 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
 
           } else if (mat < 4.5) {
             // Black negative PVC micro wire
-            vec3 blkCol = vec3(0.04, 0.045, 0.055);
+            vec3 blkCol = vec3(0.04, 0.044, 0.050);
             float specW = pow(max(dot(R, keyDir), 0.0), 32.0);
             float specP = pow(max(dot(R, ptrDir), 0.0), 36.0) * uFlashlight * uPointerActive;
-            surfCol = blkCol * (0.4 + 0.8 * diffKey + diffPtr) + vec3(0.68, 0.82, 0.98) * (specW * 0.34 + specP * 0.45 + fresnel * 0.24);
+            surfCol = blkCol * (0.4 + 0.8 * diffKey + diffPtr) + vec3(0.72, 0.78, 0.86) * (specW * 0.34 + specP * 0.45 + fresnel * 0.24);
             surfCol += ledColor * ledBounce * 0.24;
 
           } else if (mat < 5.5) {
-            // Recessed electric-blue glowing LED rim diffuser
+            // Inner LED diffuser channel: glows crisp ice-blue when On, reads as smoked translucent diffuser when Off
             float beadWave = 0.88 + 0.12 * sin(qLocal.x * 16.0) * cos(qLocal.y * 16.0);
-            surfCol = mix(vec3(0.16, 0.62, 1.0), vec3(0.92, 0.98, 1.0), 0.48 + 0.42 * beadWave) * (1.75 * ledPower * beadWave);
+            vec3 ledLit = mix(vec3(0.16, 0.62, 1.0), vec3(0.92, 0.98, 1.0), 0.48 + 0.42 * beadWave) * (1.75 * beadWave);
+            vec3 diffuserOff = vec3(0.08, 0.095, 0.115) * (0.45 + 0.75 * diffKey + 0.35 * diffRim + diffPtr * 0.85) + vec3(0.45, 0.48, 0.54) * fresnel * 0.32;
+            surfCol = mix(diffuserOff, ledLit * ledRev * breathe * (1.0 + uFlashlight * 0.14), uBacklight);
 
           } else {
             // Inner ID card (front) & frosted polycarbonate backing (back)
@@ -737,13 +728,19 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
             vec3 glassEnv = sampleEnv(R, sweepPhase);
 
             if (n.z >= 0.0) {
-              // Front crisp Shyllows access pass beneath glossy glass cover
-              vec3 tex = texture2D(uCardTex, clamp(cardUv, 0.0, 1.0)).rgb;
+              // Decode sRGB canvas texture to linear light + sharpen micro-contrast
+              vec3 rawTex = texture2D(uCardTex, clamp(cardUv, 0.0, 1.0)).rgb;
+              vec3 tex = pow(max(rawTex, vec3(0.0)), vec3(2.1));
+              tex = clamp((tex - 0.03) * 1.14 + 0.02, 0.0, 1.0);
+
               float edgeDist = min(min(cardUv.x, 1.0 - cardUv.x), min(cardUv.y, 1.0 - cardUv.y));
-              float edgeGlow = exp(-edgeDist * 13.0) * ledPower;
-              surfCol = tex * (0.40 + 0.38 * diffKey + 0.24 * diffRim + diffPtr * 0.68);
-              surfCol += vec3(0.22, 0.68, 1.0) * edgeGlow * 1.05;
-              surfCol += glassEnv * (0.07 + fresnel * 0.56);
+              float edgeGlow = exp(-edgeDist * 13.5) * ledPower;
+
+              // Balanced studio lighting + restrained glass specular so text never washes out
+              float lightFactor = 0.58 + 0.52 * diffKey + 0.24 * diffRim + diffPtr * 0.68;
+              surfCol = tex * lightFactor;
+              surfCol += vec3(0.20, 0.62, 1.0) * edgeGlow * 0.58;
+              surfCol += glassEnv * (0.03 + fresnel * 0.28);
               surfCol *= mix(0.22, 1.0, chromeRev);
             } else {
               // Back milky frosted polycarbonate cavity with molded L-corner retention ribs
@@ -753,14 +750,14 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
 
               float cornerX = smoothstep(0.015, 0.0, abs(absQ.x - 0.66)) * step(0.32, absQ.y) * step(absQ.y, 0.42);
               float cornerY = smoothstep(0.015, 0.0, abs(absQ.y - 0.40)) * step(0.56, absQ.x) * step(absQ.x, 0.67);
-              float rib = max(cornerX, cornerY) * 0.24;
+              float rib = max(cornerX, cornerY) * 0.22;
 
-              float battShadow = 1.0 - 0.44 * exp(-length((qLocal.xy - vec2(0.05, -0.28)) * vec2(2.6, 3.2)));
+              float battShadow = 1.0 - 0.48 * exp(-length((qLocal.xy - vec2(0.05, -0.28)) * vec2(2.6, 3.2)));
 
-              vec3 frostBase = vec3(0.46, 0.54, 0.64) * battShadow;
-              surfCol = frostBase * (0.36 + 0.40 * diffKey + 0.26 * diffRim + diffPtr * 0.62 + rib);
-              surfCol += vec3(0.18, 0.64, 1.0) * innerBlue * 1.25;
-              surfCol += glassEnv * (0.07 + fresnel * 0.46);
+              vec3 frostBase = mix(vec3(0.14, 0.15, 0.18), vec3(0.20, 0.25, 0.32), uBacklight) * battShadow;
+              surfCol = frostBase * (0.48 + 0.62 * diffKey + 0.30 * diffRim + diffPtr * 0.72 + rib);
+              surfCol += vec3(0.18, 0.64, 1.0) * innerBlue * 1.10;
+              surfCol += glassEnv * (0.04 + fresnel * 0.34);
               surfCol *= mix(0.22, 1.0, chromeRev);
             }
           }
@@ -769,39 +766,42 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
           alpha = 1.0;
         }
 
-        // Add subtle volumetric electric-blue inner LED halo spill
-        vec3 ledBloomCol = vec3(0.18, 0.62, 1.0) * (glowAcc * 0.23 * ledPower);
+        // Volumetric inner blue LED halo (fades cleanly to 0 when Backlight: Off)
+        vec3 ledBloomCol = vec3(0.18, 0.62, 1.0) * (glowAcc * 0.22 * ledPower);
         col += ledBloomCol;
         alpha = clamp(alpha + length(ledBloomCol) * 0.72, 0.0, 1.0);
 
-        // Add horn wingtip glints & twin emissive motion streaks (inspired by lighting cue)
-        float tPulse = uReduced > 0.5 ? 1.0 : (0.86 + 0.14 * sin(uTime * 2.1));
-        vec2 pTipL = projectWorld(vec3(-1.14, 0.81, -0.025), ro, fwd, right, up, fovScale);
-        vec2 pTipR = projectWorld(vec3(1.24, 0.58, -0.030), ro, fwd, right, up, fovScale);
+        // Softened, clamped corner crest glints & edge streaks (dramatically softened when Backlight: Off)
+        float tPulse = uReduced > 0.5 ? 1.0 : (0.88 + 0.12 * sin(uTime * 2.0));
+        float streakScale = mix(0.16, 0.78, uBacklight) * ledRev * chromeRev * uTrailIntensity * tPulse;
 
-        vec2 tailL = pTipL + normalize(vec2(-0.84, -0.54)) * (0.48 * uTrailIntensity);
-        vec2 tailR = pTipR + normalize(vec2(0.86, -0.51)) * (0.50 * uTrailIntensity);
+        vec2 pTipL = projectWorld(tipWorldL, ro, fwd, right, up, fovScale);
+        vec2 pTipR = projectWorld(tipWorldR, ro, fwd, right, up, fovScale);
 
-        float stL = streakSegment(uv, pTipL, tailL, 0.0032) * 0.92 * ledPower * uTrailIntensity * tPulse;
-        float stR = streakSegment(uv, pTipR, tailR, 0.0032) * 0.92 * ledPower * uTrailIntensity * tPulse;
+        vec2 tailL = pTipL + normalize(vec2(-0.84, -0.54)) * (0.34 * mix(0.55, 1.0, uBacklight));
+        vec2 tailR = pTipR + normalize(vec2(0.86, -0.51)) * (0.36 * mix(0.55, 1.0, uBacklight));
 
-        float stLHaze = streakSegment(uv, pTipL, tailL + vec2(-0.10, -0.06), 0.036) * 0.18 * ledPower * uTrailIntensity;
-        float stRHaze = streakSegment(uv, pTipR, tailR + vec2(0.10, -0.05), 0.036) * 0.18 * ledPower * uTrailIntensity;
+        float stL = streakSegment(uv, pTipL, tailL, 0.0030) * streakScale;
+        float stR = streakSegment(uv, pTipR, tailR, 0.0030) * streakScale;
 
-        float glareL = exp(-length(uv - pTipL) * 26.0) * 0.62 * ledPower * tPulse;
-        float glareR = exp(-length(uv - pTipR) * 26.0) * 0.62 * ledPower * tPulse;
+        float stLHaze = streakSegment(uv, pTipL, tailL + vec2(-0.07, -0.04), 0.030) * (0.14 * uBacklight * ledRev);
+        float stRHaze = streakSegment(uv, pTipR, tailR + vec2(0.07, -0.04), 0.030) * (0.14 * uBacklight * ledRev);
 
-        vec3 streakCol = vec3(0.92, 0.96, 1.0) * (stL + stR)
+        float glareL = exp(-length(uv - pTipL) * 28.0) * (0.48 * streakScale);
+        float glareR = exp(-length(uv - pTipR) * 28.0) * (0.48 * streakScale);
+
+        vec3 streakTint = mix(vec3(0.88, 0.88, 0.90), vec3(0.86, 0.94, 1.0), uBacklight);
+        vec3 streakCol = streakTint * (stL + stR)
           + vec3(0.28, 0.52, 1.0) * (stLHaze + stRHaze)
-          + vec3(1.0, 0.99, 0.96) * (glareL + glareR)
-          + vec3(0.45, 0.78, 1.0) * (tipAcc * 0.24 * ledPower);
+          + vec3(1.0, 0.99, 0.97) * (glareL + glareR)
+          + mix(vec3(0.75, 0.76, 0.80), vec3(0.45, 0.78, 1.0), uBacklight) * (tipAcc * 0.16 * streakScale);
 
         col += streakCol;
-        alpha = clamp(alpha + length(streakCol) * 0.68, 0.0, 1.0);
+        alpha = clamp(alpha + length(streakCol) * 0.62, 0.0, 1.0);
 
-        // ACES-inspired soft highlight rolloff for ultra-clean liquid chrome sheen
+        // ACES filmic tone mapping + proper linear->sRGB gamma encoding (rich blacks, crisp highlights)
         col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
-        col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+        col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
 
         gl_FragColor = vec4(col, alpha);
       }
@@ -827,15 +827,30 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
       gl.enableVertexAttribArray(locPos);
       gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
 
-      // Upload procedural Shyllows card texture
+      // Upload high-contrast Shyllows card texture with mipmaps & anisotropy (WebGL 2)
       const cardCanvas = this.createCardTextureCanvas();
       this.cardTexture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, this.cardTexture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cardCanvas);
+
+      const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+      if (isWebGL2) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      } else {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      const anisoExt =
+        gl.getExtension('EXT_texture_filter_anisotropic') ||
+        gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+      if (anisoExt) {
+        const maxAniso = gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+        gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+      }
 
       [
         'uRes',
@@ -844,6 +859,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         'uPitch',
         'uZoom',
         'uReveal',
+        'uBacklight',
         'uFlashlight',
         'uPointer',
         'uPointerActive',
@@ -898,7 +914,9 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         this.lastX = e.clientX;
         this.lastY = e.clientY;
 
-        this.velYaw = dx * 0.0085;
+        // Horizontal (yaw) inverted so dragging right rotates the badge naturally to the right.
+        // Vertical (pitch) sign preserved as-is.
+        this.velYaw = -dx * 0.0085;
         this.velPitch = dy * 0.0068;
         this.targetYaw += this.velYaw;
         this.targetPitch = this.clamp(this.targetPitch + this.velPitch, -0.78, 0.78);
@@ -967,13 +985,23 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     this.finish = finish === 'obsidian' ? 'obsidian' : 'chrome';
   }
 
+  setBacklight(on) {
+    this.backlightOn = Boolean(on);
+    if (this.reducedMotion) {
+      this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
+    }
+  }
+
   setFlashlight(active) {
     this.flashlight = Boolean(active);
   }
 
   setReducedMotion(reduced) {
     this.reducedMotion = Boolean(reduced);
-    if (this.reducedMotion) this.reveal = 1.0;
+    if (this.reducedMotion) {
+      this.reveal = 1.0;
+      this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
+    }
   }
 
   replayLightingCue() {
@@ -990,7 +1018,6 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
 
-    // Adaptive pixel ratio capped at 1.25 for crisp SDF chrome without straining GPUs
     const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
     this.width = Math.max(2, Math.round(rect.width * dpr));
     this.height = Math.max(2, Math.round(rect.height * dpr));
@@ -1013,6 +1040,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     gl.uniform1f(this.uniforms.uPitch, this.pitch);
     gl.uniform1f(this.uniforms.uZoom, this.zoom);
     gl.uniform1f(this.uniforms.uReveal, this.reveal);
+    gl.uniform1f(this.uniforms.uBacklight, this.backlightLevel);
     gl.uniform1f(this.uniforms.uFlashlight, this.flashlight ? 1.0 : 0.0);
     gl.uniform2f(this.uniforms.uPointer, this.pointerNormX, this.pointerNormY);
     gl.uniform1f(this.uniforms.uPointerActive, this.pointerActive);
@@ -1040,12 +1068,13 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         this.targetPitch = this.clamp(this.targetPitch + this.velPitch, -0.78, 0.78);
         this.velYaw *= 0.9;
         this.velPitch *= 0.9;
-        // Very gentle living micro-sway so silver reflections breathe naturally
-        this.targetYaw += Math.sin(this.time * 0.55) * 0.00055;
+        this.targetYaw += Math.sin(this.time * 0.55) * 0.00045;
       }
     }
 
     const damping = this.reducedMotion ? 0.35 : 0.13;
+    const targetBacklight = this.backlightOn ? 1.0 : 0.0;
+    this.backlightLevel += (targetBacklight - this.backlightLevel) * (this.reducedMotion ? 1.0 : 0.16);
     this.yaw += (this.targetYaw - this.yaw) * damping;
     this.pitch += (this.targetPitch - this.pitch) * damping;
     this.zoom += (this.targetZoom - this.zoom) * damping;

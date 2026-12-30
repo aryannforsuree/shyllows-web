@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#000000">
   <title>Shyllows — Bio-Frame 01</title>
-  <meta name="description" content="Sculpted silver metal ID badge holder with glowing blue edge light in a minimal abyssal 3D stage.">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%23000000'/%3E%3Ccircle cx='14' cy='14' r='10.5' stroke='%2367e8f9' stroke-opacity='0.48' stroke-width='1.2'/%3E%3Cpath d='M6 14.5C8.5 11 11 11 14 14.5C17 18 19.5 18 22 14.5' stroke='%2367e8f9' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='8.5' r='1.5' fill='%2393c5fd'/%3E%3C/svg%3E">
+  <meta name="description" content="Sculpted silver metal ID badge holder with toggleable blue edge backlight in a minimal #000000 3D stage.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28' fill='none'%3E%3Crect width='28' height='28' rx='7' fill='%23000000'/%3E%3Ccircle cx='14' cy='14' r='10.5' stroke='%23ffffff' stroke-opacity='0.65' stroke-width='1.2'/%3E%3Cpath d='M6 14.5C8.5 11 11 11 14 14.5C17 18 19.5 18 22 14.5' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='8.5' r='1.5' fill='%23ffffff'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400&family=Outfit:wght@300;400;500&display=swap" rel="stylesheet">
@@ -22,7 +22,17 @@
     };
   </script>
 </head>
-<body>
+<body class="is-opening">
+  <!-- Brief opening slide/wipe reveal curtain (respects fixed 100vh, no vertical scroll) -->
+  <div id="opening-wipe" class="opening-wipe" aria-hidden="true">
+    <div class="opening-wipe-inner">
+      <span class="opening-wipe-mark">Shyllows</span>
+      <span class="opening-wipe-rule"></span>
+      <span class="opening-wipe-sub">Bio-Frame 01</span>
+    </div>
+    <div class="opening-wipe-edge"></div>
+  </div>
+
   <!-- Real underwater / bioluminescent backdrop video slot (blended seamlessly into #000000) -->
   <video
     id="backdrop-video"
@@ -35,13 +45,13 @@
     aria-hidden="true"
   ></video>
 
-  <!-- Soft atmospheric radial haze behind the framed stage -->
+  <!-- Subtle neutral atmospheric haze behind the framed stage -->
   <div class="deep-atmosphere" aria-hidden="true"></div>
 
-  <!-- Optional subtle flashlight beam wash when Beam mode is enabled -->
-  <div id="beam-overlay" class="beam-overlay" aria-hidden="true"></div>
+  <!-- Cursor-driven Flashlight radial beam overlay (active post-opening until toggled off) -->
+  <div id="flashlight-overlay" class="flashlight-overlay" aria-hidden="true"></div>
 
-  <!-- Direct single-viewport Odama-style minimal framed stage (no scroll-up page) -->
+  <!-- Direct single-viewport Odama-style minimal framed stage (no vertical scroll) -->
   <main id="top" class="viewport-shell">
     <section
       id="stage-frame"
@@ -50,7 +60,7 @@
       role="region"
       aria-label="Interactive 3D viewer for the Shyllows sculpted silver ID badge holder. Drag or use arrow keys to orbit front and back."
     >
-      <!-- Subtle WebGL atmospheric rim glow inside frame -->
+      <!-- Subtle inside-frame atmospheric sheen -->
       <div id="frame-ambient" class="frame-ambient" aria-hidden="true"></div>
 
       <!-- Full-frame WebGL 3D badge stage -->
@@ -62,8 +72,8 @@
         <p id="stage-fallback-note" class="fallback-note">WebGL is required to render the sculpted silver Bio-Frame 01 holder.</p>
       </div>
 
-      <!-- Ultra-minimal Odama-style corner chrome -->
-      <header class="frame-top">
+      <!-- Ultra-minimal Odama-style corner chrome (monochrome white hairlines) -->
+      <header class="frame-top ui-dimmable">
         <div class="frame-pill frame-tag" aria-hidden="true">
           <span class="tag-dot"></span>
           <span>01 · Bio-Frame</span>
@@ -76,42 +86,51 @@
         </div>
 
         <div class="frame-top-actions">
-          <button id="pulse-btn" class="frame-pill frame-action-btn" type="button" title="Replay lighting progression">
-            <span class="pulse-glyph" aria-hidden="true"></span>
-            <span>Pulse</span>
+          <button
+            id="backlight-toggle"
+            class="frame-pill frame-action-btn"
+            type="button"
+            aria-pressed="true"
+            title="Toggle blue perimeter backlight LED (L)"
+          >
+            <span class="backlight-dot" aria-hidden="true"></span>
+            <span id="backlight-label">Backlight: On</span>
           </button>
           <button
             id="beam-toggle"
             class="frame-pill frame-action-btn"
             type="button"
             aria-pressed="false"
-            title="Toggle inspection beam (F)"
+            title="Toggle Flashlight mode (F)"
           >
-            <span>Beam</span>
+            <span>Flashlight</span>
             <span class="key-hint" aria-hidden="true">F</span>
+          </button>
+          <button id="pulse-btn" class="frame-pill frame-action-btn" type="button" title="Replay lighting progression">
+            <span>Pulse</span>
           </button>
         </div>
       </header>
 
       <!-- Side whisper labels echoing odama.io minimal margin balance -->
-      <span class="frame-side frame-side-left" aria-hidden="true">Silver</span>
-      <span class="frame-side frame-side-right" aria-hidden="true">Edition 01</span>
+      <span class="frame-side frame-side-left ui-dimmable" aria-hidden="true">Silver</span>
+      <span class="frame-side frame-side-right ui-dimmable" aria-hidden="true">Edition 01</span>
 
       <!-- Quiet bottom inside-frame caption & control hint -->
-      <footer class="frame-bottom">
+      <footer class="frame-bottom ui-dimmable">
         <p class="frame-caption">
-          Sculpted silver ID casing with edge-lit blue core.
+          Sculpted silver ID casing with edge-lit core.
         </p>
         <span class="frame-hint" aria-hidden="true">Drag to orbit · Scroll to zoom</span>
       </footer>
     </section>
   </main>
 
-  <!-- Minimal bottom dock: low resting opacity (~0.24), lights up on proximity -->
+  <!-- Minimal bottom dock: low resting opacity, lights up on proximity/hover -->
   <nav id="abyss-dock" class="abyss-dock" aria-label="Primary Shyllows dock">
     <a
       id="shyllows-wordmark"
-      class="shyllows-wordmark dock-item"
+      class="shyllows-wordmark dock-item ui-dimmable"
       href="#top"
       aria-label="Shyllows — reset 3D view"
     >
@@ -126,12 +145,12 @@
       >
         <defs>
           <linearGradient id="shyllowsMarkGrad" x1="2" y1="4" x2="26" y2="24" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stop-color="#bae6fd" />
-            <stop offset="55%" stop-color="#38bdf8" />
-            <stop offset="100%" stop-color="#818cf8" />
+            <stop offset="0%" stop-color="#ffffff" />
+            <stop offset="55%" stop-color="#d4d4d8" />
+            <stop offset="100%" stop-color="#a1a1aa" />
           </linearGradient>
         </defs>
-        <circle cx="14" cy="14" r="11.5" stroke="url(#shyllowsMarkGrad)" stroke-opacity="0.58" stroke-width="1.1" />
+        <circle cx="14" cy="14" r="11.5" stroke="url(#shyllowsMarkGrad)" stroke-opacity="0.62" stroke-width="1.1" />
         <path
           d="M5.5 14.2C8 10.6 10.8 10.6 14 14.2C17.2 17.8 20 17.8 22.5 14.2"
           stroke="url(#shyllowsMarkGrad)"
@@ -145,7 +164,7 @@
           stroke-width="1.25"
           stroke-linecap="round"
         />
-        <circle cx="14" cy="8.2" r="1.4" fill="#e0f2fe" />
+        <circle cx="14" cy="8.2" r="1.4" fill="#ffffff" />
       </svg>
       <h1 class="wordmark-text">Shyllows</h1>
     </a>
@@ -153,7 +172,7 @@
     <div class="dock-icons" role="group" aria-label="Utility actions">
       <button
         id="dock-profile-btn"
-        class="dock-icon-btn dock-item"
+        class="dock-icon-btn dock-item ui-dimmable"
         type="button"
         aria-label="Profile"
         aria-haspopup="dialog"
@@ -169,7 +188,7 @@
 
       <button
         id="dock-search-btn"
-        class="dock-icon-btn dock-item"
+        class="dock-icon-btn dock-item ui-dimmable"
         type="button"
         aria-label="Inspect edition details"
         aria-haspopup="dialog"
@@ -185,7 +204,7 @@
 
       <button
         id="dock-menu-btn"
-        class="dock-icon-btn dock-item"
+        class="dock-icon-btn dock-item ui-dimmable"
         type="button"
         aria-label="Open menu"
         aria-haspopup="dialog"
@@ -201,7 +220,7 @@
 
       <button
         id="dock-bag-btn"
-        class="dock-icon-btn dock-item"
+        class="dock-icon-btn dock-item ui-dimmable"
         type="button"
         aria-label="Open reservation bag"
         aria-haspopup="dialog"
@@ -271,11 +290,19 @@
       </div>
 
       <div class="drawer-section">
-        <p class="drawer-section-label">Atmosphere</p>
+        <p class="drawer-section-label">Lighting &amp; Atmosphere</p>
+        <button id="menu-backlight-toggle" class="toggle-row" type="button" aria-pressed="true">
+          <span>
+            <strong id="menu-backlight-title">Backlight: On</strong>
+            <small>Toggle inner blue perimeter LED (L)</small>
+          </span>
+          <span class="toggle-pill" aria-hidden="true"></span>
+        </button>
+
         <button id="menu-beam-toggle" class="toggle-row" type="button" aria-pressed="false">
           <span>
-            <strong>Inspection Beam</strong>
-            <small>Pointer-tracked studio key light (F)</small>
+            <strong>Flashlight Mode</strong>
+            <small>Cursor-driven radial reveal beam (F)</small>
           </span>
           <span class="toggle-pill" aria-hidden="true"></span>
         </button>
@@ -283,7 +310,7 @@
         <button id="menu-motion-toggle" class="toggle-row" type="button" aria-pressed="false">
           <span>
             <strong>Reduced Motion</strong>
-            <small>Calm static chrome reflections & orbit</small>
+            <small>Calm static chrome reflections &amp; orbit</small>
           </span>
           <span class="toggle-pill" aria-hidden="true"></span>
         </button>
@@ -351,7 +378,7 @@
         </div>
       </div>
       <p class="drawer-copy">
-        Your selected camera view, finish preference, and reservation remain local to this browser session.
+        Your selected camera view, backlight preference, finish, and reservation remain local to this browser session.
       </p>
     </div>
   </aside>
