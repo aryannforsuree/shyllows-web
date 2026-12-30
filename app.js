@@ -221,7 +221,7 @@
   }
 
   // ============================================================
-  // 2. Character Intro -> Continuous Water-Plane Dive -> Locked Stage
+  // 2. Character Intro -> Single-Pass Water-Plane Dive -> FRONT Stage
   // ============================================================
 
   const waterDive =
@@ -229,12 +229,12 @@
       ? new window.ShyllowsWaterDive(waterDiveCanvas)
       : null;
 
-  const PRE_DIVE_VIDEO_MS = 1850;
-  const PRE_DIVE_FALLBACK_MS = 750;
-  const DIVE_DURATION_MS = 1500;
-  const SKIP_DIVE_MS = 560;
+  const PRE_DIVE_VIDEO_MS = 1550;
+  const PRE_DIVE_FALLBACK_MS = 700;
+  const DIVE_DURATION_MS = 1850;
+  const SKIP_DIVE_MS = 620;
   const BUFFER_WAIT_CAP_MS = 2600;
-  const HARD_CAP_MS = 6800;
+  const HARD_CAP_MS = 7200;
 
   let introHardCapTimer = null;
   let introRafId = null;
@@ -242,6 +242,7 @@
   let introBootAt = 0;
   let phaseStartedAt = 0;
   let surfaceDuration = PRE_DIVE_VIDEO_MS;
+  let surfaceGain = 0;
   let diveDuration = DIVE_DURATION_MS;
   let diveStartValue = 0;
   let diveProgress = 0;
@@ -250,9 +251,14 @@
   let introCurrentPct = 0;
   let flashlightArmed = false;
 
-  function smooth01(x) {
+  function easeInOutCubic(x) {
     const t = clamp(x, 0, 1);
-    return t * t * (3 - 2 * t);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) * 0.5;
+  }
+
+  function easeOutCubic(x) {
+    const t = clamp(x, 0, 1);
+    return 1 - Math.pow(1 - t, 3);
   }
 
   function applyFlashlight(next) {
@@ -289,7 +295,7 @@
     introOverlay.style.setProperty('--char-y', '0vh');
     introOverlay.style.setProperty('--char-z', '0px');
     introOverlay.style.setProperty('--char-scale', '1');
-    introOverlay.style.setProperty('--char-opacity', '1');
+    introOverlay.style.setProperty('--char-opacity', '0');
   }
 
   function finishIntroSequence() {
@@ -311,8 +317,9 @@
     if (waterDive) {
       waterDive.hide();
     }
-    if (badge3d && typeof badge3d.setSubmerge === 'function') {
-      badge3d.setSubmerge(0.0, true);
+    if (badge3d) {
+      if (typeof badge3d.setEntryOpacity === 'function') badge3d.setEntryOpacity(1.0, true);
+      if (typeof badge3d.setSubmerge === 'function') badge3d.setSubmerge(0.0, true);
     }
     // Ensure Flashlight mode is enabled on outer UI/backdrop while the badge remains exempt & lit
     applyFlashlight(true);
@@ -328,10 +335,9 @@
 
     if (introPhase === 'diving') {
       if (fast && diveDuration > SKIP_DIVE_MS) {
-        // Accelerate cleanly from current dive progress instead of snapping
         diveStartValue = diveProgress;
         phaseStartedAt = performance.now();
-        diveDuration = Math.max(220, (1 - diveProgress) * SKIP_DIVE_MS);
+        diveDuration = Math.max(240, (1 - diveProgress) * SKIP_DIVE_MS);
         introProgressBase = introCurrentPct;
       }
       return;
@@ -346,9 +352,9 @@
     introOverlay.classList.add('is-diving');
     if (introStageLabel) introStageLabel.textContent = 'Submerging';
 
-    // Begin bringing Bio-Frame lighting progression alive beneath the clearing waterline
-    if (badge3d && typeof badge3d.replayLightingCue === 'function') {
-      badge3d.replayLightingCue();
+    // Preserve current surfaceGain cleanly (no sudden 0->1 snap on early Skip)
+    if (surfaceGain <= 0.01 && !introHasPlayed) {
+      surfaceGain = 1;
     }
 
     if (introRafId === null) {
@@ -384,18 +390,33 @@
 
     if (introPhase === 'buffering') {
       // Gently advance progress while video buffers so WebGL init stalls don't skip the character
-      introCurrentPct = Math.min(0.16, (elapsedPhase / BUFFER_WAIT_CAP_MS) * 0.16);
+      introCurrentPct = Math.min(0.14, (elapsedPhase / BUFFER_WAIT_CAP_MS) * 0.14);
+      if (introOverlay) {
+        const titleFade = elapsedPhase > 360 ? easeOutCubic((elapsedPhase - 360) / 480) : 0;
+        introOverlay.style.setProperty('--char-opacity', titleFade.toFixed(4));
+      }
       if (elapsedPhase >= BUFFER_WAIT_CAP_MS) {
         enterSurfacePhase(false);
       }
     } else if (introPhase === 'surface') {
       const t = clamp(elapsedPhase / surfaceDuration, 0, 1);
-      introCurrentPct = introProgressBase + t * (0.56 - introProgressBase);
-      // Very subtle approach drift during surface phase right before plunging
-      if (introOverlay && t > 0.72) {
-        const pre = smooth01((t - 0.72) / 0.28);
-        introOverlay.style.setProperty('--char-scale', (1 + pre * 0.03).toFixed(4));
+      introCurrentPct = introProgressBase + t * (0.48 - introProgressBase);
+      surfaceGain = easeOutCubic(clamp(t / 0.28, 0, 1));
+
+      // Drive WebGL single-pass video layer right during surface so dive starts with zero renderer cut
+      const texDriven =
+        introHasPlayed && waterDive && waterDive.isReady()
+          ? waterDive.renderFrame(0.0, elapsedTotalSec, introVideo, true, surfaceGain)
+          : false;
+
+      if (introCharacterLayer) {
+        introCharacterLayer.classList.toggle('is-tex-driven', Boolean(texDriven));
       }
+      if (introOverlay) {
+        introOverlay.style.setProperty('--dive-backdrop', '1');
+        introOverlay.style.setProperty('--char-opacity', texDriven ? '0' : surfaceGain.toFixed(4));
+      }
+
       if (t >= 1) {
         beginDiveSequence(false);
       }
@@ -404,14 +425,15 @@
     if (introPhase === 'diving') {
       const t = clamp((now - phaseStartedAt) / diveDuration, 0, 1);
       diveProgress = diveStartValue + (1 - diveStartValue) * t;
-      const plunge = smooth01(diveProgress);
+      const plunge = easeInOutCubic(diveProgress);
+      const charExit = easeInOutCubic(clamp(diveProgress / 0.72, 0, 1));
 
       introCurrentPct = introProgressBase + (1 - introProgressBase) * t;
 
-      // Render WebGL water-surface/ripple refraction plane & caustic waterline pass
+      // Single-pass WebGL refraction + character exit anchored to #000000
       const texDriven =
         waterDive && waterDive.isReady()
-          ? waterDive.renderFrame(diveProgress, elapsedTotalSec, introVideo, introHasPlayed)
+          ? waterDive.renderFrame(diveProgress, elapsedTotalSec, introVideo, introHasPlayed, surfaceGain)
           : false;
 
       if (introCharacterLayer) {
@@ -419,34 +441,35 @@
       }
 
       if (introOverlay) {
+        const bgFade = 1 - easeInOutCubic(clamp((diveProgress - 0.28) / 0.54, 0, 1));
         introOverlay.style.setProperty('--dive', diveProgress.toFixed(4));
-        introOverlay.style.setProperty('--dive-bar', (1 - smooth01(diveProgress / 0.28)).toFixed(4));
-        // Camera plunges downward (y > 0 -> y < 0), character drifts upward & slightly closer overhead
-        introOverlay.style.setProperty('--char-y', `${(-plunge * 22).toFixed(2)}vh`);
-        introOverlay.style.setProperty('--char-z', `${(plunge * 150).toFixed(1)}px`);
-        introOverlay.style.setProperty('--char-scale', (1.03 + plunge * 0.24).toFixed(4));
+        introOverlay.style.setProperty('--dive-backdrop', bgFade.toFixed(4));
+        introOverlay.style.setProperty('--dive-bar', (1 - easeInOutCubic(clamp(diveProgress / 0.30, 0, 1))).toFixed(4));
+        // True depth-parallax exit along Y and Z with subtle scale drift
+        introOverlay.style.setProperty('--char-y', `${(-plunge * 20).toFixed(2)}vh`);
+        introOverlay.style.setProperty('--char-z', `${(plunge * 160).toFixed(1)}px`);
+        introOverlay.style.setProperty('--char-scale', (1 + plunge * 0.28).toFixed(4));
+        introOverlay.style.setProperty(
+          '--char-opacity',
+          texDriven ? '0' : (surfaceGain * (1 - charExit)).toFixed(4)
+        );
+      }
 
-        if (texDriven) {
-          // Once WebGL owns the refracted frame, drop DOM backdrop cleanly so live 3D shines through
-          const dropDom = 1 - smooth01(diveProgress / 0.08);
-          introOverlay.style.setProperty('--dive-backdrop', dropDom.toFixed(4));
-          introOverlay.style.setProperty('--char-opacity', '0');
+      // Pre-positioned Bio-Frame 3D entry: hidden < 0.35, eases from depth into settled FRONT framing 0.35 -> 1.0
+      if (badge3d) {
+        if (diveProgress < 0.35) {
+          if (typeof badge3d.setEntryOpacity === 'function') badge3d.setEntryOpacity(0.0, true);
+          if (typeof badge3d.setSubmerge === 'function') badge3d.setSubmerge(1.0, true);
         } else {
-          const domBackdrop = 1 - smooth01((diveProgress - 0.16) / 0.58);
-          const domCharOp = 1 - smooth01((diveProgress - 0.20) / 0.48);
-          introOverlay.style.setProperty('--dive-backdrop', domBackdrop.toFixed(4));
-          introOverlay.style.setProperty('--char-opacity', domCharOp.toFixed(4));
+          const entryT = clamp((diveProgress - 0.35) / 0.50, 0, 1);
+          const depthT = clamp((diveProgress - 0.35) / 0.65, 0, 1);
+          if (typeof badge3d.setEntryOpacity === 'function') badge3d.setEntryOpacity(easeOutCubic(entryT));
+          if (typeof badge3d.setSubmerge === 'function') badge3d.setSubmerge(1 - easeOutCubic(depthT));
         }
       }
 
-      // Seamless submerged Bio-Frame camera easing from deeper/pulled back into hero framing
-      if (badge3d && typeof badge3d.setSubmerge === 'function') {
-        const subLevel = 1 - smooth01((diveProgress - 0.10) / 0.88);
-        badge3d.setSubmerge(subLevel);
-      }
-
-      // Gently engage Flashlight UI masking as the waterline clears (badge stays 100% exempt & lit)
-      if (!flashlightArmed && diveProgress >= 0.66) {
+      // Gently engage Flashlight UI masking as ripples clear (badge stays 100% exempt & lit)
+      if (!flashlightArmed && diveProgress >= 0.72) {
         flashlightArmed = true;
         applyFlashlight(true);
       }
@@ -476,6 +499,7 @@
     introHasPlayed = false;
     introProgressBase = 0;
     introCurrentPct = 0;
+    surfaceGain = 0;
     diveStartValue = 0;
     diveProgress = 0;
     diveDuration = DIVE_DURATION_MS;
@@ -494,7 +518,7 @@
     if (waterDive) waterDive.hide();
     applyFlashlight(false);
 
-    // Pull Bio-Frame camera deeper behind the waterline so it eases forward on handoff
+    // Pre-position Bio-Frame 3D hidden & pulled back beneath the surface until diveProgress >= 0.35
     if (badge3d && typeof badge3d.prepareSubmergedEntry === 'function') {
       badge3d.prepareSubmergedEntry();
     }

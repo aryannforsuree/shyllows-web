@@ -53,11 +53,14 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
 
     // Lighting progression / reveal state (0 -> 1 on load or replay)
-    this.reveal = this.reducedMotion ? 1.0 : 0.26;
+    this.reveal = this.reducedMotion ? 1.0 : 0.86;
     this.revealStart = performance.now();
     // Submerged entry camera handoff (1 = deeper/pulled back, 0 = settled hero framing)
     this.submerge = this.reducedMotion ? 0.0 : 1.0;
     this.submergeTarget = this.submerge;
+    // Smooth entry opacity so Bio-Frame stays hidden beneath diveProgress < 0.35
+    this.entryOpacity = this.reducedMotion ? 1.0 : 0.0;
+    this.entryOpacityTarget = this.entryOpacity;
     this.time = 0;
     this.lastFrameAt = performance.now();
     this.width = 960;
@@ -310,6 +313,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
       uniform float uTrailIntensity;
       uniform float uReduced;
       uniform float uSubmerge;
+      uniform float uEntryOpacity;
       uniform sampler2D uCardTex;
 
       // ---------- SDF Primitives ----------
@@ -569,16 +573,16 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
         float fovScale = 0.78;
 
-        // Submerged entry offset (1.0 = deeper/pulled back during dive, 0.0 = settled hero framing)
-        float sub = uSubmerge * uSubmerge * (3.0 - 2.0 * uSubmerge);
+        // Submerged entry offset (1.0 = deeper/pulled back at dive >= 0.35, 0.0 = settled FRONT framing)
+        float sub = clamp(uSubmerge, 0.0, 1.0);
 
         // Orbiting camera centered cleanly below top controls
-        vec3 roLocal = vec3(0.0, 0.0, uZoom + sub * 1.15);
+        vec3 roLocal = vec3(0.0, 0.0, uZoom + sub * 1.45);
         mat2 rx = rot2(uPitch + sub * 0.14);
         mat2 ry = rot2(uYaw);
         roLocal.yz = rx * roLocal.yz;
         roLocal.xz = ry * roLocal.xz;
-        vec3 target = vec3(0.0, 0.28 + sub * 0.28, 0.0);
+        vec3 target = vec3(0.0, 0.28 + sub * 0.32, 0.0);
         vec3 ro = roLocal + target;
 
         vec3 fwd = normalize(target - ro);
@@ -602,14 +606,6 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         col += hazeCol * bgHaze * mix(0.24, 0.44, uBacklight);
         col += vec3(0.12, 0.40, 0.92) * bgCore * 0.28;
         float alpha = clamp(bgHaze * 0.34 + bgCore * 0.24, 0.0, 1.0);
-
-        // Delicate fading submerged depth shafts only while handing off beneath the waterline
-        if (sub > 0.001) {
-          float shaftWave = 0.55 + 0.45 * sin(uv.x * 8.2 + uTime * 1.7) * cos(uv.x * 4.4 - uTime * 1.15);
-          float subShaft = sub * smoothstep(-0.42, 0.68, uv.y) * shaftWave;
-          col += vec3(0.14, 0.34, 0.62) * subShaft * 0.20;
-          alpha = clamp(alpha + subShaft * 0.14, 0.0, 1.0);
-        }
 
         // Fast ray-sphere bounding check around badge + clasp
         vec3 bs = ro - vec3(0.0, 0.24, 0.0);
@@ -818,7 +814,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
         col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
 
-        gl_FragColor = vec4(col, alpha);
+        gl_FragColor = vec4(col, alpha * clamp(uEntryOpacity, 0.0, 1.0));
       }
     `;
 
@@ -882,6 +878,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         'uTrailIntensity',
         'uReduced',
         'uSubmerge',
+        'uEntryOpacity',
         'uCardTex',
       ].forEach((name) => {
         this.uniforms[name] = gl.getUniformLocation(prog, name);
@@ -1018,6 +1015,8 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
       this.reveal = 1.0;
       this.submerge = 0.0;
       this.submergeTarget = 0.0;
+      this.entryOpacity = 1.0;
+      this.entryOpacityTarget = 1.0;
       this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
     }
   }
@@ -1026,12 +1025,16 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     if (this.reducedMotion) {
       this.submerge = 0.0;
       this.submergeTarget = 0.0;
+      this.entryOpacity = 1.0;
+      this.entryOpacityTarget = 1.0;
       this.reveal = 1.0;
       return;
     }
     this.submerge = 1.0;
     this.submergeTarget = 1.0;
-    this.reveal = 0.28;
+    this.entryOpacity = 0.0;
+    this.entryOpacityTarget = 0.0;
+    this.reveal = 0.86;
     this.revealStart = performance.now();
     this.targetYaw = 0.08;
     this.targetPitch = 0.04;
@@ -1049,6 +1052,14 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     this.submergeTarget = clamped;
     if (immediate || this.reducedMotion) {
       this.submerge = clamped;
+    }
+  }
+
+  setEntryOpacity(level, immediate = false) {
+    const clamped = this.reducedMotion ? 1.0 : this.clamp(Number(level) || 0, 0, 1);
+    this.entryOpacityTarget = clamped;
+    if (immediate || this.reducedMotion) {
+      this.entryOpacity = clamped;
     }
   }
 
@@ -1080,6 +1091,8 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
 
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    if (this.entryOpacity <= 0.001) return;
+
     gl.useProgram(this.program);
 
     gl.uniform2f(this.uniforms.uRes, this.width, this.height);
@@ -1096,6 +1109,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     gl.uniform1f(this.uniforms.uTrailIntensity, this.trailIntensity);
     gl.uniform1f(this.uniforms.uReduced, this.reducedMotion ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.uSubmerge, this.submerge);
+    gl.uniform1f(this.uniforms.uEntryOpacity, this.entryOpacity);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -1124,8 +1138,10 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     const damping = this.reducedMotion ? 0.35 : 0.13;
     const targetBacklight = this.backlightOn ? 1.0 : 0.0;
     this.backlightLevel += (targetBacklight - this.backlightLevel) * (this.reducedMotion ? 1.0 : 0.16);
-    this.submerge += (this.submergeTarget - this.submerge) * (this.reducedMotion ? 1.0 : 0.14);
+    this.submerge += (this.submergeTarget - this.submerge) * (this.reducedMotion ? 1.0 : 0.18);
     if (Math.abs(this.submergeTarget - this.submerge) < 0.0005) this.submerge = this.submergeTarget;
+    this.entryOpacity += (this.entryOpacityTarget - this.entryOpacity) * (this.reducedMotion ? 1.0 : 0.22);
+    if (Math.abs(this.entryOpacityTarget - this.entryOpacity) < 0.0005) this.entryOpacity = this.entryOpacityTarget;
     this.yaw += (this.targetYaw - this.yaw) * damping;
     this.pitch += (this.targetPitch - this.pitch) * damping;
     this.zoom += (this.targetZoom - this.zoom) * damping;
@@ -1142,13 +1158,12 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
 };
 
 /**
- * Full-viewport WebGL Water-Plane Dive Transition
+ * Full-viewport Single-Pass WebGL Water-Plane Dive Transition
  *
- * Renders a continuous water-surface/ripple refraction plane, ascending curved
- * waterline meniscus, chromatic Snell distortion, and subtle caustic filaments
- * over the feathered intro character layer into the live Bio-Frame 3D stage.
- * Uses premultiplied alpha so luminous meniscus/caustics float cleanly over
- * clear water while revealing the badge beneath without hard rectangular cuts.
+ * Anchored strictly to pure #000000 with smooth cubic eases and restrained
+ * silver-ice ripple refraction / caustic filaments (no bright blue/white flash).
+ * When video texture uploads succeed, WebGL renders the character continuously
+ * from the surface phase through the dive exit with zero DOM<->WebGL cut.
  */
 window.ShyllowsWaterDive = class ShyllowsWaterDive {
   constructor(canvas) {
@@ -1217,21 +1232,26 @@ window.ShyllowsWaterDive = class ShyllowsWaterDive {
       uniform vec2 uRes;
       uniform float uTime;
       uniform float uDive;
+      uniform float uCharGain;
       uniform float uHasVideo;
       uniform vec2 uVideoRes;
       uniform sampler2D uVideoTex;
 
-      // Divide-by-zero-free organic caustic filament field
-      float causticWeb(vec2 p, float t) {
-        float v1 = sin(p.x * 3.1 + sin(p.y * 2.4 + t * 1.25));
-        float v2 = sin(p.y * 3.6 - sin(p.x * 2.7 - t * 1.08));
-        float v3 = sin((p.x + p.y) * 2.5 + cos((p.x - p.y) * 2.3 + t * 1.42));
-        float r1 = 1.0 - abs(v1 + v2) * 0.5;
-        float r2 = 1.0 - abs(v2 + v3) * 0.5;
-        return pow(clamp(r1 * r2, 0.0, 1.0), 3.4);
+      float easeInOutCubic(float t) {
+        float x = clamp(t, 0.0, 1.0);
+        return x < 0.5 ? 4.0 * x * x * x : 1.0 - pow(-2.0 * x + 2.0, 3.0) * 0.5;
       }
 
-      // Hash for crisp rising micro-bubbles during plunge
+      // Divide-by-zero-free organic caustic filament field
+      float causticWeb(vec2 p, float t) {
+        float v1 = sin(p.x * 3.1 + sin(p.y * 2.4 + t * 1.15));
+        float v2 = sin(p.y * 3.6 - sin(p.x * 2.7 - t * 1.00));
+        float v3 = sin((p.x + p.y) * 2.5 + cos((p.x - p.y) * 2.3 + t * 1.32));
+        float r1 = 1.0 - abs(v1 + v2) * 0.5;
+        float r2 = 1.0 - abs(v2 + v3) * 0.5;
+        return pow(clamp(r1 * r2, 0.0, 1.0), 3.8);
+      }
+
       float hash21(vec2 p) {
         p = fract(p * vec2(123.34, 456.21));
         p += dot(p, p + 45.32);
@@ -1260,18 +1280,17 @@ window.ShyllowsWaterDive = class ShyllowsWaterDive {
           step(0.0, topDown.x) * step(topDown.x, 1.0) *
           step(0.0, topDown.y) * step(topDown.y, 1.0);
 
-        // Video-space corner blackout covering baked bottom-right sparkle watermark
+        // Video-space blackout over baked bottom-right sparkle watermark
         float wmDist = length((topDown - vec2(0.924, 0.842)) * vec2(1.0, 0.5625));
-        float wmMask = smoothstep(0.045, 0.145, wmDist);
+        float wmMask = smoothstep(0.05, 0.16, wmDist);
 
-        // Deep soft radial feather matching .intro-character-layer / .intro-video-feather
-        float fEll = length((screenUv - vec2(0.5, 0.46)) * vec2(1.42, 1.32));
-        float feather = 1.0 - smoothstep(0.42, 0.96, fEll);
-        float vertFeather = smoothstep(0.0, 0.18, screenUv.y) * (1.0 - smoothstep(0.84, 1.0, screenUv.y));
+        // Soft feathered oval + top/bottom edge falloff directly into pure #000000
+        float fEll = length((screenUv - vec2(0.5, 0.46)) * vec2(1.48, 1.38));
+        float feather = 1.0 - smoothstep(0.36, 0.92, fEll);
+        float vertFeather = smoothstep(0.0, 0.22, screenUv.y) * (1.0 - smoothstep(0.80, 1.0, screenUv.y));
 
         vec3 raw = texture2D(uVideoTex, clamp(topDown, 0.0, 1.0)).rgb;
-        // Mild contrast lift to match DOM filter: contrast(1.08) saturate(0.96) brightness(0.96)
-        raw = clamp((raw - 0.5) * 1.08 + 0.48, 0.0, 1.0);
+        raw = clamp((raw - 0.5) * 1.06 + 0.48, 0.0, 1.0);
         return raw * inBounds * wmMask * feather * vertFeather;
       }
 
@@ -1279,107 +1298,96 @@ window.ShyllowsWaterDive = class ShyllowsWaterDive {
         vec2 uv = gl_FragCoord.xy / max(uRes, vec2(1.0));
         float asp = uRes.x / max(uRes.y, 1.0);
         float d = clamp(uDive, 0.0, 1.0);
-        float plunge = d * d * (3.0 - 2.0 * d);
+        float plunge = easeInOutCubic(d);
+        float charExit = easeInOutCubic(clamp(d / 0.72, 0.0, 1.0));
 
-        // Curved ascending waterline as camera plunges downward (y > 0 -> y < 0)
-        float wlProgress = smoothstep(0.02, 0.78, d);
-        float wlBase = mix(-0.18, 1.24, wlProgress);
+        // Soft wide waterline sweep moving smoothly from bottom -> top as camera plunges downward
+        float wlProgress = easeInOutCubic(clamp((d - 0.03) / 0.78, 0.0, 1.0));
+        float wlBase = mix(-0.22, 1.28, wlProgress);
         float centerDist = abs(uv.x - 0.5);
         float wave =
-          sin(uv.x * 7.2 + uTime * 3.1) * 0.022 +
-          sin(uv.x * 15.5 - uTime * 4.5 + d * 7.0) * 0.010 +
-          sin(uv.x * 28.0 + uTime * 6.0) * 0.004;
+          sin(uv.x * 6.8 + uTime * 2.8) * 0.020 +
+          sin(uv.x * 14.5 - uTime * 4.0 + d * 5.0) * 0.009 +
+          sin(uv.x * 26.0 + uTime * 5.2) * 0.003;
         float ripple =
-          sin(centerDist * 26.0 - d * 19.0) * 0.016 *
-          exp(-centerDist * 2.1) * sin(d * 3.14159);
+          sin(centerDist * 22.0 - d * 15.0) * 0.013 *
+          exp(-centerDist * 2.0) * sin(d * 3.14159);
         float wlY = wlBase + wave + ripple;
 
         float distWL = uv.y - wlY;
-        float isSubmerged = smoothstep(0.055, -0.065, distWL);
-        float meniscus = exp(-abs(distWL) * 30.0) * sin(clamp(wlProgress, 0.0, 1.0) * 3.14159);
-        float refractionBand = exp(-abs(distWL) * 9.5) * sin(clamp(d, 0.0, 1.0) * 3.14159);
+        float isSubmerged = smoothstep(0.16, -0.18, distWL);
+        float waterEnv = smoothstep(0.0, 0.16, d) * (1.0 - smoothstep(0.74, 1.0, d));
+        float meniscus = exp(-abs(distWL) * 18.0) * waterEnv;
+        float refractionBand = exp(-abs(distWL) * 7.5) * waterEnv;
 
-        // Smooth ripple normal distortion strongest along the waterline crossing
-        float refrAmp = refractionBand * 1.45 + isSubmerged * 0.42 * (1.0 - smoothstep(0.32, 0.90, d));
+        // Restrained organic Snell ripple distortion across the crossing band
+        float refrAmp = (refractionBand * 1.15 + isSubmerged * 0.30 * (1.0 - smoothstep(0.45, 0.96, d))) * waterEnv;
         vec2 refrOffset = vec2(
-          sin(uv.y * 28.0 + uTime * 4.6 + uv.x * 8.5) * 0.014 + cos(uv.x * 17.0 - uTime * 3.0) * 0.007,
-          cos(uv.x * 21.0 - uTime * 3.8 + uv.y * 10.5) * 0.018
+          sin(uv.y * 24.0 + uTime * 4.0 + uv.x * 7.5) * 0.012 + cos(uv.x * 15.0 - uTime * 2.6) * 0.006,
+          cos(uv.x * 19.0 - uTime * 3.4 + uv.y * 9.5) * 0.014
         ) * refrAmp;
 
-        // Clean overall fade out at end of dive so handoff to live Bio-Frame stage is seamless
+        // Overall dissolve to zero right as settled FRONT Bio-Frame stage finishes easing in
         float endFade = 1.0 - smoothstep(0.84, 1.0, d);
 
-        // Character parallax layer driven inside shader when video texture is active
-        vec3 baseRgb = vec3(0.0);
-        float baseAlpha = 0.0;
-
+        // Single-pass character depth-parallax exit + pure #000000 backdrop fade
+        vec3 charRgb = vec3(0.0);
         if (uHasVideo > 0.5) {
-          // Camera plunges downward -> character drifts UP (+Y) and gently larger/closer overhead
-          float charScale = 1.0 + plunge * 0.26;
+          float charScale = 1.0 + plunge * 0.28;
           vec2 pUv = (uv - vec2(0.5, 0.46)) / charScale + vec2(0.5, 0.46);
-          pUv.y -= plunge * 0.22;
+          pUv.y -= plunge * 0.20;
 
-          // Subtle RGB chromatic dispersion right across the refracting waterline meniscus
-          float chroma = 0.006 * refractionBand;
-          vec2 sR = pUv + refrOffset + vec2(chroma, chroma * 0.35);
-          vec2 sG = pUv + refrOffset;
-          vec2 sB = pUv + refrOffset - vec2(chroma, chroma * 0.35);
-
+          // Subtle lens dispersion right at the water-plane crossing (no rainbow flash)
+          float chroma = 0.0022 * refractionBand;
           vec3 vCol = vec3(
-            sampleFeatheredVideo(sR).r,
-            sampleFeatheredVideo(sG).g,
-            sampleFeatheredVideo(sB).b
+            sampleFeatheredVideo(pUv + refrOffset + vec2(chroma, chroma * 0.3)).r,
+            sampleFeatheredVideo(pUv + refrOffset).g,
+            sampleFeatheredVideo(pUv + refrOffset - vec2(chroma, chroma * 0.3)).b
           );
 
-          // Character lingers cleanly above waterline then dissolves as we sink beneath it
-          float aboveFade = 1.0 - smoothstep(0.28, 0.72, d);
-          float belowEcho = (1.0 - smoothstep(0.0, 0.22, -distWL)) * 0.72;
-          float charMask = mix(aboveFade, belowEcho, isSubmerged);
-
-          baseRgb = vCol * charMask;
-          // Solid dark abyss above waterline; fades cleanly underneath so Bio-Frame shines through
-          baseAlpha = (1.0 - isSubmerged) * (1.0 - smoothstep(0.45, 0.80, d));
+          // Continuous cubic fade across the whole dive -> zero hard cut at waterline
+          float charVis = uCharGain * (1.0 - charExit);
+          charRgb = vCol * charVis;
         }
 
-        // Translucent submerged depth veil (reveals Bio-Frame 3D beneath caustics right as waterline clears)
-        float subVeilAlpha = isSubmerged * (1.0 - smoothstep(0.18, 0.88, d)) * 0.56;
-        vec3 subTint = vec3(0.015, 0.048, 0.105) * subVeilAlpha;
+        // Pure #000000 anchored background fade overlapped directly with pre-positioned badge entry (0.35 -> 0.85)
+        float bgAlpha = 1.0 - easeInOutCubic(clamp((d - 0.28) / 0.54, 0.0, 1.0));
 
-        // Luminous caustic filaments sweeping through the submerged band
-        float causticWindow = isSubmerged * (1.0 - smoothstep(0.0, 0.78, -distWL)) * sin(clamp(d, 0.0, 1.0) * 3.14159);
-        vec2 cUv = vec2((uv.x - 0.5) * asp, uv.y) * 3.2 + refrOffset * 5.0;
-        cUv.y -= d * 1.45;
-        float c1 = causticWeb(cUv, uTime * 1.3);
-        float c2 = causticWeb(cUv * 1.45 + vec2(1.7, -0.9), uTime * 1.0 + 1.4);
-        float caustic = (c1 * 0.7 + c2 * 0.45) * causticWindow;
-        vec3 causticCol = mix(vec3(0.32, 0.60, 0.96), vec3(0.92, 0.97, 1.0), clamp(caustic * 1.4, 0.0, 1.0)) * caustic * 0.52;
+        // Restrained translucent silver-ice caustics (no bright blue/white flash frame)
+        float causticWindow = isSubmerged * (1.0 - smoothstep(0.0, 0.72, -distWL)) * waterEnv;
+        vec2 cUv = vec2((uv.x - 0.5) * asp, uv.y) * 3.0 + refrOffset * 4.0;
+        cUv.y -= d * 1.25;
+        float c1 = causticWeb(cUv, uTime * 1.15);
+        float c2 = causticWeb(cUv * 1.42 + vec2(1.7, -0.9), uTime * 0.92 + 1.3);
+        float caustic = (c1 * 0.65 + c2 * 0.42) * causticWindow;
+        vec3 causticCol = mix(vec3(0.44, 0.52, 0.64), vec3(0.84, 0.89, 0.95), clamp(caustic * 1.25, 0.0, 1.0)) * caustic * 0.20;
 
-        // Specular waterline meniscus crest (silver-ice refraction ribbon)
-        float shimmer = 0.72 + 0.28 * sin(uv.x * 24.0 - uTime * 5.5) * cos(uv.x * 11.0 + uTime * 3.4);
+        // Delicate translucent silver waterline crest (strictly muted so zero white/blue flash occurs)
+        float shimmer = 0.78 + 0.22 * sin(uv.x * 20.0 - uTime * 4.4) * cos(uv.x * 10.0 + uTime * 2.8);
         vec3 meniscusCol =
-          vec3(0.56, 0.80, 1.0) * meniscus * 0.52 * shimmer +
-          vec3(0.96, 0.99, 1.0) * pow(meniscus, 2.8) * 0.48 * shimmer;
+          vec3(0.72, 0.79, 0.88) * meniscus * 0.18 * shimmer +
+          vec3(0.95, 0.97, 1.0) * pow(meniscus, 3.0) * 0.14 * shimmer;
 
-        // Delicate rising micro-bubbles during peak submersion
+        // Whisper-subtle rising specular motes during submersion
         float bubbleSum = 0.0;
-        float bubbleEnv = isSubmerged * sin(clamp(d, 0.0, 1.0) * 3.14159);
-        if (bubbleEnv > 0.02) {
-          vec2 bGrid = vec2((uv.x * asp) * 14.0, (uv.y - d * 0.55) * 10.0);
+        if (waterEnv > 0.02 && isSubmerged > 0.02) {
+          vec2 bGrid = vec2((uv.x * asp) * 14.0, (uv.y - d * 0.48) * 10.0);
           vec2 cell = floor(bGrid);
           vec2 local = fract(bGrid) - 0.5;
           float rnd = hash21(cell);
-          if (rnd > 0.72) {
-            vec2 offset = vec2(hash21(cell + 7.1) - 0.5, hash21(cell + 13.7) - 0.5) * 0.48;
+          if (rnd > 0.76) {
+            vec2 offset = vec2(hash21(cell + 7.1) - 0.5, hash21(cell + 13.7) - 0.5) * 0.46;
             float distB = length(local - offset);
-            float rad = 0.03 + (rnd - 0.72) * 0.14;
-            bubbleSum = smoothstep(rad, rad * 0.2, distB) * 0.28;
+            float rad = 0.024 + (rnd - 0.76) * 0.11;
+            bubbleSum = smoothstep(rad, rad * 0.2, distB) * 0.14;
           }
         }
-        vec3 bubbleCol = vec3(0.76, 0.88, 1.0) * bubbleSum * bubbleEnv;
+        vec3 bubbleCol = vec3(0.82, 0.88, 0.95) * bubbleSum * waterEnv * isSubmerged;
 
-        vec3 outRgb = (baseRgb + subTint + causticCol + meniscusCol + bubbleCol) * endFade;
-        float outAlpha = clamp(max(baseAlpha, subVeilAlpha), 0.0, 1.0) * endFade;
-        gl_FragColor = vec4(clamp(outRgb, 0.0, 1.0), outAlpha);
+        // Pure #000000 depth anchor when video texture is present; transparent backdrop fade otherwise
+        float outAlpha = (uHasVideo > 0.5 ? bgAlpha : 0.0) * endFade;
+        vec3 outRgb = (charRgb + causticCol + meniscusCol + bubbleCol) * endFade;
+        gl_FragColor = vec4(clamp(outRgb, 0.0, 1.0), clamp(outAlpha, 0.0, 1.0));
       }
     `;
 
@@ -1409,10 +1417,9 @@ window.ShyllowsWaterDive = class ShyllowsWaterDive {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      // Seed 1x1 transparent pixel so sampler2D is always complete before video uploads
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
 
-      ['uRes', 'uTime', 'uDive', 'uHasVideo', 'uVideoRes', 'uVideoTex'].forEach((name) => {
+      ['uRes', 'uTime', 'uDive', 'uCharGain', 'uHasVideo', 'uVideoRes', 'uVideoTex'].forEach((name) => {
         this.uniforms[name] = gl.getUniformLocation(prog, name);
       });
       gl.uniform1i(this.uniforms.uVideoTex, 0);
@@ -1438,7 +1445,7 @@ window.ShyllowsWaterDive = class ShyllowsWaterDive {
     this.gl.viewport(0, 0, this.width, this.height);
   }
 
-  renderFrame(diveProgress, elapsedSec, videoEl, wantVideo) {
+  renderFrame(diveProgress, elapsedSec, videoEl, wantVideo, charGain = 1.0) {
     if (!this.isReady()) return false;
     const gl = this.gl;
 
@@ -1475,6 +1482,7 @@ window.ShyllowsWaterDive = class ShyllowsWaterDive {
     gl.uniform2f(this.uniforms.uRes, this.width, this.height);
     gl.uniform1f(this.uniforms.uTime, elapsedSec);
     gl.uniform1f(this.uniforms.uDive, Math.max(0, Math.min(1, diveProgress)));
+    gl.uniform1f(this.uniforms.uCharGain, Math.max(0, Math.min(1, charGain)));
     gl.uniform1f(this.uniforms.uHasVideo, useTex ? 1.0 : 0.0);
     gl.uniform2f(
       this.uniforms.uVideoRes,
