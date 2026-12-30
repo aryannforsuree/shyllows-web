@@ -42,7 +42,10 @@
   ];
 
   // DOM references
-  const openingWipe = document.getElementById('opening-wipe');
+  const introOverlay = document.getElementById('intro-overlay');
+  const introVideo = document.getElementById('intro-video');
+  const introProgressFill = document.getElementById('intro-progress-fill');
+  const introSkipBtn = document.getElementById('intro-skip-btn');
   const backdropVideo = document.getElementById('backdrop-video');
   const stageFrame = document.getElementById('stage-frame');
   const badgeCanvas = document.getElementById('badge-stage-canvas');
@@ -58,6 +61,7 @@
   const menuBacklightTitle = document.getElementById('menu-backlight-title');
   const pulseBtn = document.getElementById('pulse-btn');
   const menuPulseBtn = document.getElementById('menu-pulse-btn');
+  const menuIntroBtn = document.getElementById('menu-intro-btn');
   const beamToggle = document.getElementById('beam-toggle');
   const menuBeamToggle = document.getElementById('menu-beam-toggle');
   const menuMotionToggle = document.getElementById('menu-motion-toggle');
@@ -214,8 +218,19 @@
   }
 
   // ============================================================
-  // 2. Opening Wipe Reveal -> Automatic Flashlight Mode & Backlight
+  // 2. Character / Intro Reveal -> Locked Stage & Flashlight Mode
   // ============================================================
+
+  let introExitTimer = null;
+  let introDoneTimer = null;
+  let introRafId = null;
+  let introStartedAt = 0;
+  let introActiveDuration = 2400;
+  let introExiting = false;
+  let introHasPlayed = false;
+  let introFallbackMode = false;
+  let introProgressBase = 0;
+  let introCurrentPct = 0;
 
   function applyFlashlight(next) {
     flashlightActive = Boolean(next);
@@ -235,25 +250,169 @@
     if (badge3d) badge3d.setBacklight(backlightOn);
   }
 
-  function finishOpeningSequence() {
-    if (openingFinished) return;
+  function clearIntroTimers() {
+    window.clearTimeout(introExitTimer);
+    window.clearTimeout(introDoneTimer);
+    if (introRafId !== null) {
+      window.cancelAnimationFrame(introRafId);
+      introRafId = null;
+    }
+  }
+
+  function finishIntroSequence() {
+    clearIntroTimers();
     openingFinished = true;
+    introExiting = false;
     body.classList.remove('is-opening');
-    if (openingWipe) openingWipe.classList.add('is-done');
-    // Automatically transition into cursor-driven Flashlight mode after reveal
+    if (introVideo) {
+      introVideo.pause();
+    }
+    if (introOverlay) {
+      introOverlay.classList.remove('is-exiting');
+      introOverlay.classList.add('is-done');
+    }
+    // Turn on Flashlight mode on backdrop/UI while the 3D Bio-Frame badge remains exempt & lit
     applyFlashlight(true);
   }
 
-  if (reducedMotion || !openingWipe) {
-    finishOpeningSequence();
-  } else {
-    openingWipe.addEventListener('animationend', (e) => {
-      if (e.animationName === 'openingSlideUp') {
-        finishOpeningSequence();
+  function exitIntroSequence() {
+    if (openingFinished || introExiting) return;
+    introExiting = true;
+    clearIntroTimers();
+    if (introProgressFill) {
+      introProgressFill.style.transform = 'scaleX(1)';
+    }
+    // Trigger the badge lighting progression synchronized right as the curtain slides up
+    if (badge3d) badge3d.replayLightingCue();
+    if (introOverlay) {
+      introOverlay.classList.add('is-exiting');
+    }
+    introDoneTimer = window.setTimeout(finishIntroSequence, 880);
+  }
+
+  function markIntroVideoPlaying() {
+    if (!introOverlay || openingFinished || introExiting || introHasPlayed) return;
+    if (introVideo && introVideo.readyState < 2) return;
+    introHasPlayed = true;
+    introFallbackMode = false;
+    introOverlay.classList.add('has-video');
+    introProgressBase = introCurrentPct;
+    introStartedAt = performance.now();
+    introActiveDuration = 2800;
+    window.clearTimeout(introExitTimer);
+    introExitTimer = window.setTimeout(exitIntroSequence, 3600);
+  }
+
+  function tickIntroProgress() {
+    if (openingFinished || introExiting) return;
+    const elapsed = performance.now() - introStartedAt;
+
+    if (introHasPlayed) {
+      const span = Math.max(0.01, 1 - introProgressBase);
+      introCurrentPct = introProgressBase + clamp(elapsed / introActiveDuration, 0, 1) * span;
+    } else if (introFallbackMode) {
+      const span = Math.max(0.01, 1 - introProgressBase);
+      introCurrentPct = introProgressBase + clamp(elapsed / introActiveDuration, 0, 1) * span;
+    } else {
+      // Gently advance while video buffers so WebGL init stalls don't skip the intro video
+      introCurrentPct = Math.min(0.24, (elapsed / 2600) * 0.24);
+      if (elapsed >= 2600) {
+        introFallbackMode = true;
+        introProgressBase = introCurrentPct;
+        introStartedAt = performance.now();
+        introActiveDuration = 950;
+      }
+    }
+
+    if (introProgressFill) {
+      introProgressFill.style.transform = `scaleX(${introCurrentPct.toFixed(4)})`;
+    }
+    if (introCurrentPct >= 1) {
+      exitIntroSequence();
+      return;
+    }
+    introRafId = window.requestAnimationFrame(tickIntroProgress);
+  }
+
+  function startIntroSequence() {
+    if (reducedMotion || !introOverlay) {
+      finishIntroSequence();
+      return;
+    }
+
+    clearIntroTimers();
+    openingFinished = false;
+    introExiting = false;
+    introHasPlayed = false;
+    introFallbackMode = false;
+    introProgressBase = 0;
+    introCurrentPct = 0;
+    body.classList.add('is-opening');
+    introOverlay.classList.remove('is-done', 'is-exiting', 'has-video');
+    if (introProgressFill) introProgressFill.style.transform = 'scaleX(0)';
+    applyFlashlight(false);
+
+    introStartedAt = performance.now();
+    introActiveDuration = 1400;
+
+    if (introVideo) {
+      try {
+        introVideo.pause();
+        introVideo.muted = true;
+        introVideo.defaultMuted = true;
+        introVideo.playsInline = true;
+        introVideo.playbackRate = 2.6;
+        if (introVideo.readyState >= 1) {
+          introVideo.currentTime = 0;
+        }
+        const playPromise = introVideo.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => {
+              markIntroVideoPlaying();
+            })
+            .catch(() => {
+              // Autoplay blocked -> cleanly complete typographic aperture reveal
+              introFallbackMode = true;
+              introProgressBase = introCurrentPct;
+              introStartedAt = performance.now();
+              introActiveDuration = 1400;
+            });
+        }
+      } catch {
+        introFallbackMode = true;
+        introProgressBase = introCurrentPct;
+        introStartedAt = performance.now();
+        introActiveDuration = 1400;
+      }
+    } else {
+      introFallbackMode = true;
+    }
+
+    introRafId = window.requestAnimationFrame(tickIntroProgress);
+    // Hard safety cap so intro never lingers on stalled connections
+    introExitTimer = window.setTimeout(exitIntroSequence, 4200);
+  }
+
+  if (introVideo) {
+    introVideo.addEventListener('playing', markIntroVideoPlaying);
+    introVideo.addEventListener('canplay', () => {
+      if (!introVideo.paused) markIntroVideoPlaying();
+    });
+    introVideo.addEventListener('ended', exitIntroSequence);
+    introVideo.addEventListener('error', () => {
+      if (introOverlay) introOverlay.classList.remove('has-video');
+      if (!introHasPlayed) {
+        introFallbackMode = true;
+        introProgressBase = introCurrentPct;
+        introStartedAt = performance.now();
+        introActiveDuration = 1200;
       }
     });
-    // Fallback timer guarantees the reveal completes even if animation events are skipped
-    window.setTimeout(finishOpeningSequence, 1500);
+  }
+
+  if (introSkipBtn) {
+    introSkipBtn.addEventListener('click', exitIntroSequence);
   }
 
   function triggerPulse() {
@@ -266,7 +425,7 @@
     body.classList.toggle('reduced-motion', reducedMotion);
     if (menuMotionToggle) menuMotionToggle.setAttribute('aria-pressed', String(reducedMotion));
     if (badge3d) badge3d.setReducedMotion(reducedMotion);
-    if (reducedMotion) finishOpeningSequence();
+    if (reducedMotion) finishIntroSequence();
     if (backdropVideo) {
       if (reducedMotion && !backdropVideo.paused) backdropVideo.pause();
       else if (!reducedMotion && backdropVideo.classList.contains('is-playing')) {
@@ -282,6 +441,12 @@
     menuPulseBtn.addEventListener('click', () => {
       triggerPulse();
       closeDrawers();
+    });
+  }
+  if (menuIntroBtn) {
+    menuIntroBtn.addEventListener('click', () => {
+      closeDrawers();
+      startIntroSequence();
     });
   }
   if (beamToggle) beamToggle.addEventListener('click', () => applyFlashlight(!flashlightActive));
@@ -511,10 +676,13 @@
     });
   }
 
-  // Global keyboard shortcuts: Escape closes drawer, F toggles Flashlight, L toggles Backlight
+  // Global keyboard shortcuts: Escape skips intro / closes drawer, F toggles Flashlight, L toggles Backlight
   window.addEventListener('keydown', (e) => {
     const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-    if (e.key === 'Escape' && activeDrawer) {
+    if (e.key === 'Escape' && !openingFinished) {
+      e.preventDefault();
+      exitIntroSequence();
+    } else if (e.key === 'Escape' && activeDrawer) {
       e.preventDefault();
       closeDrawers();
     } else if ((e.key === 'f' || e.key === 'F') && !inField && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -643,4 +811,7 @@
   syncViewButtons('front');
   renderSearch('');
   updateBagBadge();
+  if (!reducedMotion) {
+    startIntroSequence();
+  }
 })();

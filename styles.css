@@ -48,10 +48,10 @@ body {
 }
 
 /* ============================================================
-   Brief Opening Slide / Wipe Reveal Curtain (100vh, no scroll)
+   Opening Character / Intro Transition Sequence (100vh, no scroll)
    ============================================================ */
 
-.opening-wipe {
+.intro-overlay {
   position: fixed;
   inset: 0;
   z-index: 95;
@@ -59,46 +59,194 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 18px;
+  padding: clamp(20px, 4vw, 48px);
   background: #000000;
-  pointer-events: none;
   transform: translate3d(0, 0, 0);
-  will-change: transform, opacity;
-  animation: openingSlideUp 1.05s cubic-bezier(0.76, 0, 0.24, 1) 0.28s forwards;
+  will-change: transform;
+  transition: transform 0.85s cubic-bezier(0.76, 0, 0.24, 1);
 }
 
-.opening-wipe.is-done {
+.intro-overlay.is-exiting {
+  pointer-events: none;
+  transform: translate3d(0, -102%, 0);
+}
+
+.intro-overlay.is-done {
   display: none;
 }
 
-.opening-wipe-inner {
+.intro-aperture {
+  position: relative;
+  width: min(100%, 1060px);
+  aspect-ratio: 16 / 9;
+  max-height: 70vh;
+  border-radius: clamp(12px, 1.4vw, 20px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #000000;
+  overflow: hidden;
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.92);
+  transform-origin: center center;
+  animation: introApertureOpen 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes introApertureOpen {
+  0% {
+    opacity: 0;
+    transform: scale(0.96, 0.04);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1, 0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1, 1);
+  }
+}
+
+.intro-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  transform: scale(1.06);
+  transform-origin: top left;
+  opacity: 0;
+  filter: contrast(1.08) saturate(0.96) brightness(0.96);
+  transition: opacity 0.45s ease;
+}
+
+.intro-overlay.has-video .intro-video {
+  opacity: 1;
+}
+
+/* Soft cinema vignette + feathered dark mask over bottom-right corner watermark */
+.intro-video-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle 170px at 95% 91%,
+      #000000 0%,
+      rgba(0, 0, 0, 0.98) 46%,
+      rgba(0, 0, 0, 0) 100%
+    ),
+    radial-gradient(
+      ellipse 88% 84% at 50% 48%,
+      rgba(0, 0, 0, 0) 48%,
+      rgba(0, 0, 0, 0.48) 84%,
+      rgba(0, 0, 0, 0.92) 100%
+    );
+}
+
+.intro-fallback-title {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 14px;
   font-family: var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.28em;
-  color: rgba(255, 255, 255, 0.92);
-  animation: openingLabelFade 0.52s ease 0.12s forwards;
-}
-
-.opening-wipe-mark {
   font-size: 0.72rem;
   font-weight: 400;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+  transition: opacity 0.35s ease;
 }
 
-.opening-wipe-rule {
+.intro-overlay.has-video .intro-fallback-title {
+  opacity: 0;
+}
+
+.intro-rule {
   width: 34px;
   height: 1px;
   background: rgba(255, 255, 255, 0.36);
 }
 
-.opening-wipe-sub {
+.intro-sub {
   font-size: 0.62rem;
   font-weight: 300;
   color: rgba(255, 255, 255, 0.56);
 }
 
-.opening-wipe-edge {
+.intro-bar {
+  width: min(100%, 1060px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.intro-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.66);
+  white-space: nowrap;
+}
+
+.intro-brand {
+  color: #ffffff;
+}
+
+.intro-sep {
+  opacity: 0.36;
+}
+
+.intro-progress-track {
+  position: relative;
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.intro-progress-fill {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  transform-origin: left center;
+  transform: scaleX(0);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+}
+
+.intro-skip-btn {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.84);
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.intro-skip-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.intro-skip-btn:focus-visible {
+  outline: 1px solid #ffffff;
+  outline-offset: 3px;
+}
+
+.intro-wipe-edge {
   position: absolute;
   left: 0;
   right: 0;
@@ -107,30 +255,10 @@ body {
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.55) 50%,
+    rgba(255, 255, 255, 0.62) 50%,
     rgba(255, 255, 255, 0) 100%
   );
-  box-shadow: 0 0 28px rgba(255, 255, 255, 0.28);
-}
-
-@keyframes openingLabelFade {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(0, -10px, 0);
-  }
-}
-
-@keyframes openingSlideUp {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(0, -102%, 0);
-  }
+  box-shadow: 0 0 28px rgba(255, 255, 255, 0.32);
 }
 
 /* ============================================================
@@ -165,24 +293,26 @@ body {
   z-index: 2;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 54% 48% at 50% 46%, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 42%, transparent 74%);
+    radial-gradient(ellipse 56% 50% at 50% 46%, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.018) 44%, transparent 76%);
 }
 
-/* Cursor-driven Flashlight radial beam overlay (sits over canvas, below top pills/dock/drawers) */
+/* Cursor-driven Flashlight overlay: sits at z-index 14 ABOVE backdrop/atmosphere
+   and STRICTLY BELOW the 3D Bio-Frame product canvas (z-index 24), so the badge,
+   clasp, and backlight state remain 100% exempt and illuminated at all times. */
 .flashlight-overlay {
   position: fixed;
   inset: 0;
-  z-index: 22;
+  z-index: 14;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   background: radial-gradient(
-    circle 320px at var(--bx) var(--by),
-    rgba(255, 255, 255, 0.03) 0%,
-    rgba(0, 0, 0, 0.0) 34%,
-    rgba(0, 0, 0, 0.42) 60%,
-    rgba(0, 0, 0, 0.84) 84%,
-    rgba(0, 0, 0, 0.93) 100%
+    circle 340px at var(--bx) var(--by),
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(255, 255, 255, 0.025) 28%,
+    rgba(0, 0, 0, 0.36) 56%,
+    rgba(0, 0, 0, 0.80) 80%,
+    rgba(0, 0, 0, 0.92) 100%
   );
 }
 
@@ -198,7 +328,7 @@ body.flashlight-active .flashlight-overlay {
 body.flashlight-active .frame-top.ui-dimmable,
 body.flashlight-active .frame-bottom.ui-dimmable,
 body.flashlight-active .frame-side.ui-dimmable {
-  opacity: 0.22;
+  opacity: 0.20;
 }
 
 body.flashlight-active .frame-top.ui-dimmable:hover,
@@ -229,8 +359,8 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
   max-width: 1480px;
   border-radius: clamp(14px, 1.5vw, 22px);
   border: 1px solid var(--border-hairline);
-  background:
-    radial-gradient(ellipse 62% 56% at 50% 48%, rgba(255, 255, 255, 0.04) 0%, rgba(5, 5, 5, 0.56) 54%, rgba(0, 0, 0, 0.84) 100%);
+  /* Transparent so the decoupled flashlight beam illuminates the backdrop behind the product */
+  background: transparent;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.09),
     inset 0 -1px 0 rgba(255, 255, 255, 0.04),
@@ -250,20 +380,21 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
   outline-offset: 4px;
 }
 
-/* Soft neutral inside-frame vignette sheen */
+/* Soft neutral inside-frame vignette sheen (sits beneath flashlight beam) */
 .frame-ambient {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 3;
   pointer-events: none;
   background:
-    radial-gradient(circle 40vmax at 50% 48%, rgba(255, 255, 255, 0.03) 0%, transparent 62%),
+    radial-gradient(ellipse 62% 56% at 50% 48%, rgba(255, 255, 255, 0.045) 0%, rgba(12, 12, 14, 0.16) 54%, rgba(0, 0, 0, 0.42) 100%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 18%, transparent 82%, rgba(255, 255, 255, 0.015) 100%);
 }
 
+/* 3D Bio-Frame product canvas sits ABOVE #flashlight-overlay (z-index 14) so it is always lit */
 .badge-stage-canvas {
   position: relative;
-  z-index: 2;
+  z-index: 24;
   width: 100%;
   height: 100%;
   display: block;
@@ -273,7 +404,7 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
 .stage-fallback {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -447,7 +578,7 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  z-index: 8;
+  z-index: 16;
   pointer-events: none;
   font-family: var(--font-mono);
   font-size: 0.58rem;
@@ -1122,7 +1253,7 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .opening-wipe {
+  .intro-overlay {
     display: none !important;
   }
   .drawer {
@@ -1136,7 +1267,7 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
   }
 }
 
-body.reduced-motion .opening-wipe {
+body.reduced-motion .intro-overlay {
   display: none !important;
 }
 

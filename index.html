@@ -23,14 +23,42 @@
   </script>
 </head>
 <body class="is-opening">
-  <!-- Brief opening slide/wipe reveal curtain (respects fixed 100vh, no vertical scroll) -->
-  <div id="opening-wipe" class="opening-wipe" aria-hidden="true">
-    <div class="opening-wipe-inner">
-      <span class="opening-wipe-mark">Shyllows</span>
-      <span class="opening-wipe-rule"></span>
-      <span class="opening-wipe-sub">Bio-Frame 01</span>
+  <!-- Short opening character / intro reveal sequence (fixed 100vh, no vertical scroll) -->
+  <div id="intro-overlay" class="intro-overlay" role="dialog" aria-modal="true" aria-label="Shyllows opening intro">
+    <div class="intro-aperture">
+      <video
+        id="intro-video"
+        class="intro-video"
+        src="./shyllows-dive.mp4"
+        muted
+        playsinline
+        webkit-playsinline
+        preload="auto"
+        aria-hidden="true"
+      ></video>
+      <div class="intro-video-vignette" aria-hidden="true"></div>
+      <div class="intro-fallback-title" aria-hidden="true">
+        <span>Shyllows</span>
+        <span class="intro-rule"></span>
+        <span class="intro-sub">Bio-Frame 01</span>
+      </div>
     </div>
-    <div class="opening-wipe-edge"></div>
+
+    <div class="intro-bar">
+      <div class="intro-meta">
+        <span class="intro-brand">Shyllows</span>
+        <span class="intro-sep" aria-hidden="true">/</span>
+        <span class="intro-stage-label">Entering Archive</span>
+      </div>
+      <div class="intro-progress-track" aria-hidden="true">
+        <div id="intro-progress-fill" class="intro-progress-fill"></div>
+      </div>
+      <button id="intro-skip-btn" class="intro-skip-btn" type="button" aria-label="Skip opening intro">
+        Skip
+      </button>
+    </div>
+
+    <div class="intro-wipe-edge" aria-hidden="true"></div>
   </div>
 
   <!-- Real underwater / bioluminescent backdrop video slot (blended seamlessly into #000000) -->
@@ -302,7 +330,7 @@
         <button id="menu-beam-toggle" class="toggle-row" type="button" aria-pressed="false">
           <span>
             <strong>Flashlight Mode</strong>
-            <small>Cursor-driven radial reveal beam (F)</small>
+            <small>Dims backdrop &amp; UI; badge stays lit (F)</small>
           </span>
           <span class="toggle-pill" aria-hidden="true"></span>
         </button>
@@ -315,9 +343,14 @@
           <span class="toggle-pill" aria-hidden="true"></span>
         </button>
 
-        <button id="menu-pulse-btn" class="ghost-action-btn full-width" type="button">
-          Replay lighting cue
-        </button>
+        <div class="seg-row">
+          <button id="menu-pulse-btn" class="ghost-action-btn" style="flex:1" type="button">
+            Replay pulse
+          </button>
+          <button id="menu-intro-btn" class="ghost-action-btn" style="flex:1" type="button">
+            Replay intro
+          </button>
+        </div>
       </div>
 
       <div class="drawer-section">
