@@ -43,9 +43,12 @@
 
   // DOM references
   const introOverlay = document.getElementById('intro-overlay');
+  const introCharacterLayer = document.getElementById('intro-character-layer');
   const introVideo = document.getElementById('intro-video');
+  const introStageLabel = document.getElementById('intro-stage-label');
   const introProgressFill = document.getElementById('intro-progress-fill');
   const introSkipBtn = document.getElementById('intro-skip-btn');
+  const waterDiveCanvas = document.getElementById('water-dive-canvas');
   const backdropVideo = document.getElementById('backdrop-video');
   const stageFrame = document.getElementById('stage-frame');
   const badgeCanvas = document.getElementById('badge-stage-canvas');
@@ -218,19 +221,39 @@
   }
 
   // ============================================================
-  // 2. Character / Intro Reveal -> Locked Stage & Flashlight Mode
+  // 2. Character Intro -> Continuous Water-Plane Dive -> Locked Stage
   // ============================================================
 
-  let introExitTimer = null;
-  let introDoneTimer = null;
+  const waterDive =
+    waterDiveCanvas && typeof window.ShyllowsWaterDive === 'function'
+      ? new window.ShyllowsWaterDive(waterDiveCanvas)
+      : null;
+
+  const PRE_DIVE_VIDEO_MS = 1850;
+  const PRE_DIVE_FALLBACK_MS = 750;
+  const DIVE_DURATION_MS = 1500;
+  const SKIP_DIVE_MS = 560;
+  const BUFFER_WAIT_CAP_MS = 2600;
+  const HARD_CAP_MS = 6800;
+
+  let introHardCapTimer = null;
   let introRafId = null;
-  let introStartedAt = 0;
-  let introActiveDuration = 2400;
-  let introExiting = false;
+  let introPhase = 'idle'; // 'idle' | 'buffering' | 'surface' | 'diving' | 'done'
+  let introBootAt = 0;
+  let phaseStartedAt = 0;
+  let surfaceDuration = PRE_DIVE_VIDEO_MS;
+  let diveDuration = DIVE_DURATION_MS;
+  let diveStartValue = 0;
+  let diveProgress = 0;
   let introHasPlayed = false;
-  let introFallbackMode = false;
   let introProgressBase = 0;
   let introCurrentPct = 0;
+  let flashlightArmed = false;
+
+  function smooth01(x) {
+    const t = clamp(x, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
 
   function applyFlashlight(next) {
     flashlightActive = Boolean(next);
@@ -251,87 +274,194 @@
   }
 
   function clearIntroTimers() {
-    window.clearTimeout(introExitTimer);
-    window.clearTimeout(introDoneTimer);
+    window.clearTimeout(introHardCapTimer);
     if (introRafId !== null) {
       window.cancelAnimationFrame(introRafId);
       introRafId = null;
     }
   }
 
+  function resetIntroVars() {
+    if (!introOverlay) return;
+    introOverlay.style.setProperty('--dive', '0');
+    introOverlay.style.setProperty('--dive-backdrop', '1');
+    introOverlay.style.setProperty('--dive-bar', '1');
+    introOverlay.style.setProperty('--char-y', '0vh');
+    introOverlay.style.setProperty('--char-z', '0px');
+    introOverlay.style.setProperty('--char-scale', '1');
+    introOverlay.style.setProperty('--char-opacity', '1');
+  }
+
   function finishIntroSequence() {
     clearIntroTimers();
+    introPhase = 'done';
     openingFinished = true;
-    introExiting = false;
+    diveProgress = 1;
     body.classList.remove('is-opening');
     if (introVideo) {
       introVideo.pause();
     }
+    if (introCharacterLayer) {
+      introCharacterLayer.classList.remove('is-tex-driven');
+    }
     if (introOverlay) {
-      introOverlay.classList.remove('is-exiting');
+      introOverlay.classList.remove('is-diving');
       introOverlay.classList.add('is-done');
     }
-    // Turn on Flashlight mode on backdrop/UI while the 3D Bio-Frame badge remains exempt & lit
+    if (waterDive) {
+      waterDive.hide();
+    }
+    if (badge3d && typeof badge3d.setSubmerge === 'function') {
+      badge3d.setSubmerge(0.0, true);
+    }
+    // Ensure Flashlight mode is enabled on outer UI/backdrop while the badge remains exempt & lit
     applyFlashlight(true);
   }
 
-  function exitIntroSequence() {
-    if (openingFinished || introExiting) return;
-    introExiting = true;
-    clearIntroTimers();
-    if (introProgressFill) {
-      introProgressFill.style.transform = 'scaleX(1)';
+  function beginDiveSequence(fast = false) {
+    if (introPhase === 'done' || openingFinished) return;
+
+    if (reducedMotion || !introOverlay) {
+      finishIntroSequence();
+      return;
     }
-    // Trigger the badge lighting progression synchronized right as the curtain slides up
-    if (badge3d) badge3d.replayLightingCue();
-    if (introOverlay) {
-      introOverlay.classList.add('is-exiting');
+
+    if (introPhase === 'diving') {
+      if (fast && diveDuration > SKIP_DIVE_MS) {
+        // Accelerate cleanly from current dive progress instead of snapping
+        diveStartValue = diveProgress;
+        phaseStartedAt = performance.now();
+        diveDuration = Math.max(220, (1 - diveProgress) * SKIP_DIVE_MS);
+        introProgressBase = introCurrentPct;
+      }
+      return;
     }
-    introDoneTimer = window.setTimeout(finishIntroSequence, 880);
+
+    introPhase = 'diving';
+    diveStartValue = 0;
+    diveProgress = 0;
+    phaseStartedAt = performance.now();
+    diveDuration = fast ? SKIP_DIVE_MS : DIVE_DURATION_MS;
+    introProgressBase = introCurrentPct;
+    introOverlay.classList.add('is-diving');
+    if (introStageLabel) introStageLabel.textContent = 'Submerging';
+
+    // Begin bringing Bio-Frame lighting progression alive beneath the clearing waterline
+    if (badge3d && typeof badge3d.replayLightingCue === 'function') {
+      badge3d.replayLightingCue();
+    }
+
+    if (introRafId === null) {
+      introRafId = window.requestAnimationFrame(tickIntroSequence);
+    }
+  }
+
+  function enterSurfacePhase(hasVideo) {
+    if (introPhase !== 'buffering' || openingFinished) return;
+    introPhase = 'surface';
+    introHasPlayed = Boolean(hasVideo);
+    introProgressBase = introCurrentPct;
+    phaseStartedAt = performance.now();
+    surfaceDuration = introHasPlayed ? PRE_DIVE_VIDEO_MS : PRE_DIVE_FALLBACK_MS;
+    if (introHasPlayed && introOverlay) {
+      introOverlay.classList.add('has-video');
+    }
   }
 
   function markIntroVideoPlaying() {
-    if (!introOverlay || openingFinished || introExiting || introHasPlayed) return;
+    if (!introOverlay || openingFinished || introPhase === 'diving' || introPhase === 'done') return;
+    if (introHasPlayed) return;
     if (introVideo && introVideo.readyState < 2) return;
-    introHasPlayed = true;
-    introFallbackMode = false;
-    introOverlay.classList.add('has-video');
-    introProgressBase = introCurrentPct;
-    introStartedAt = performance.now();
-    introActiveDuration = 2800;
-    window.clearTimeout(introExitTimer);
-    introExitTimer = window.setTimeout(exitIntroSequence, 3600);
+    enterSurfacePhase(true);
   }
 
-  function tickIntroProgress() {
-    if (openingFinished || introExiting) return;
-    const elapsed = performance.now() - introStartedAt;
+  function tickIntroSequence() {
+    if (introPhase === 'done' || openingFinished) return;
 
-    if (introHasPlayed) {
-      const span = Math.max(0.01, 1 - introProgressBase);
-      introCurrentPct = introProgressBase + clamp(elapsed / introActiveDuration, 0, 1) * span;
-    } else if (introFallbackMode) {
-      const span = Math.max(0.01, 1 - introProgressBase);
-      introCurrentPct = introProgressBase + clamp(elapsed / introActiveDuration, 0, 1) * span;
-    } else {
-      // Gently advance while video buffers so WebGL init stalls don't skip the intro video
-      introCurrentPct = Math.min(0.24, (elapsed / 2600) * 0.24);
-      if (elapsed >= 2600) {
-        introFallbackMode = true;
-        introProgressBase = introCurrentPct;
-        introStartedAt = performance.now();
-        introActiveDuration = 950;
+    const now = performance.now();
+    const elapsedPhase = now - phaseStartedAt;
+    const elapsedTotalSec = (now - introBootAt) * 0.001;
+
+    if (introPhase === 'buffering') {
+      // Gently advance progress while video buffers so WebGL init stalls don't skip the character
+      introCurrentPct = Math.min(0.16, (elapsedPhase / BUFFER_WAIT_CAP_MS) * 0.16);
+      if (elapsedPhase >= BUFFER_WAIT_CAP_MS) {
+        enterSurfacePhase(false);
+      }
+    } else if (introPhase === 'surface') {
+      const t = clamp(elapsedPhase / surfaceDuration, 0, 1);
+      introCurrentPct = introProgressBase + t * (0.56 - introProgressBase);
+      // Very subtle approach drift during surface phase right before plunging
+      if (introOverlay && t > 0.72) {
+        const pre = smooth01((t - 0.72) / 0.28);
+        introOverlay.style.setProperty('--char-scale', (1 + pre * 0.03).toFixed(4));
+      }
+      if (t >= 1) {
+        beginDiveSequence(false);
+      }
+    }
+
+    if (introPhase === 'diving') {
+      const t = clamp((now - phaseStartedAt) / diveDuration, 0, 1);
+      diveProgress = diveStartValue + (1 - diveStartValue) * t;
+      const plunge = smooth01(diveProgress);
+
+      introCurrentPct = introProgressBase + (1 - introProgressBase) * t;
+
+      // Render WebGL water-surface/ripple refraction plane & caustic waterline pass
+      const texDriven =
+        waterDive && waterDive.isReady()
+          ? waterDive.renderFrame(diveProgress, elapsedTotalSec, introVideo, introHasPlayed)
+          : false;
+
+      if (introCharacterLayer) {
+        introCharacterLayer.classList.toggle('is-tex-driven', Boolean(texDriven));
+      }
+
+      if (introOverlay) {
+        introOverlay.style.setProperty('--dive', diveProgress.toFixed(4));
+        introOverlay.style.setProperty('--dive-bar', (1 - smooth01(diveProgress / 0.28)).toFixed(4));
+        // Camera plunges downward (y > 0 -> y < 0), character drifts upward & slightly closer overhead
+        introOverlay.style.setProperty('--char-y', `${(-plunge * 22).toFixed(2)}vh`);
+        introOverlay.style.setProperty('--char-z', `${(plunge * 150).toFixed(1)}px`);
+        introOverlay.style.setProperty('--char-scale', (1.03 + plunge * 0.24).toFixed(4));
+
+        if (texDriven) {
+          // Once WebGL owns the refracted frame, drop DOM backdrop cleanly so live 3D shines through
+          const dropDom = 1 - smooth01(diveProgress / 0.08);
+          introOverlay.style.setProperty('--dive-backdrop', dropDom.toFixed(4));
+          introOverlay.style.setProperty('--char-opacity', '0');
+        } else {
+          const domBackdrop = 1 - smooth01((diveProgress - 0.16) / 0.58);
+          const domCharOp = 1 - smooth01((diveProgress - 0.20) / 0.48);
+          introOverlay.style.setProperty('--dive-backdrop', domBackdrop.toFixed(4));
+          introOverlay.style.setProperty('--char-opacity', domCharOp.toFixed(4));
+        }
+      }
+
+      // Seamless submerged Bio-Frame camera easing from deeper/pulled back into hero framing
+      if (badge3d && typeof badge3d.setSubmerge === 'function') {
+        const subLevel = 1 - smooth01((diveProgress - 0.10) / 0.88);
+        badge3d.setSubmerge(subLevel);
+      }
+
+      // Gently engage Flashlight UI masking as the waterline clears (badge stays 100% exempt & lit)
+      if (!flashlightArmed && diveProgress >= 0.66) {
+        flashlightArmed = true;
+        applyFlashlight(true);
+      }
+
+      if (diveProgress >= 1) {
+        if (introProgressFill) introProgressFill.style.transform = 'scaleX(1)';
+        finishIntroSequence();
+        return;
       }
     }
 
     if (introProgressFill) {
       introProgressFill.style.transform = `scaleX(${introCurrentPct.toFixed(4)})`;
     }
-    if (introCurrentPct >= 1) {
-      exitIntroSequence();
-      return;
-    }
-    introRafId = window.requestAnimationFrame(tickIntroProgress);
+    introRafId = window.requestAnimationFrame(tickIntroSequence);
   }
 
   function startIntroSequence() {
@@ -342,18 +472,32 @@
 
     clearIntroTimers();
     openingFinished = false;
-    introExiting = false;
+    introPhase = 'buffering';
     introHasPlayed = false;
-    introFallbackMode = false;
     introProgressBase = 0;
     introCurrentPct = 0;
+    diveStartValue = 0;
+    diveProgress = 0;
+    diveDuration = DIVE_DURATION_MS;
+    flashlightArmed = false;
+
+    const now = performance.now();
+    introBootAt = now;
+    phaseStartedAt = now;
+
     body.classList.add('is-opening');
-    introOverlay.classList.remove('is-done', 'is-exiting', 'has-video');
+    introOverlay.classList.remove('is-done', 'is-diving', 'has-video');
+    if (introCharacterLayer) introCharacterLayer.classList.remove('is-tex-driven');
+    if (introStageLabel) introStageLabel.textContent = 'Entering Archive';
     if (introProgressFill) introProgressFill.style.transform = 'scaleX(0)';
+    resetIntroVars();
+    if (waterDive) waterDive.hide();
     applyFlashlight(false);
 
-    introStartedAt = performance.now();
-    introActiveDuration = 1400;
+    // Pull Bio-Frame camera deeper behind the waterline so it eases forward on handoff
+    if (badge3d && typeof badge3d.prepareSubmergedEntry === 'function') {
+      badge3d.prepareSubmergedEntry();
+    }
 
     if (introVideo) {
       try {
@@ -372,26 +516,20 @@
               markIntroVideoPlaying();
             })
             .catch(() => {
-              // Autoplay blocked -> cleanly complete typographic aperture reveal
-              introFallbackMode = true;
-              introProgressBase = introCurrentPct;
-              introStartedAt = performance.now();
-              introActiveDuration = 1400;
+              // Autoplay blocked -> brief feathered title then continuous water-plane dive
+              enterSurfacePhase(false);
             });
         }
       } catch {
-        introFallbackMode = true;
-        introProgressBase = introCurrentPct;
-        introStartedAt = performance.now();
-        introActiveDuration = 1400;
+        enterSurfacePhase(false);
       }
     } else {
-      introFallbackMode = true;
+      enterSurfacePhase(false);
     }
 
-    introRafId = window.requestAnimationFrame(tickIntroProgress);
-    // Hard safety cap so intro never lingers on stalled connections
-    introExitTimer = window.setTimeout(exitIntroSequence, 4200);
+    introRafId = window.requestAnimationFrame(tickIntroSequence);
+    // Hard failsafe so intro can never hang on stalled connections
+    introHardCapTimer = window.setTimeout(() => beginDiveSequence(false), HARD_CAP_MS);
   }
 
   if (introVideo) {
@@ -399,20 +537,21 @@
     introVideo.addEventListener('canplay', () => {
       if (!introVideo.paused) markIntroVideoPlaying();
     });
-    introVideo.addEventListener('ended', exitIntroSequence);
+    introVideo.addEventListener('ended', () => {
+      if (introPhase === 'surface' || introPhase === 'buffering') {
+        beginDiveSequence(false);
+      }
+    });
     introVideo.addEventListener('error', () => {
       if (introOverlay) introOverlay.classList.remove('has-video');
-      if (!introHasPlayed) {
-        introFallbackMode = true;
-        introProgressBase = introCurrentPct;
-        introStartedAt = performance.now();
-        introActiveDuration = 1200;
+      if (introPhase === 'buffering') {
+        enterSurfacePhase(false);
       }
     });
   }
 
   if (introSkipBtn) {
-    introSkipBtn.addEventListener('click', exitIntroSequence);
+    introSkipBtn.addEventListener('click', () => beginDiveSequence(true));
   }
 
   function triggerPulse() {
@@ -681,7 +820,7 @@
     const inField = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     if (e.key === 'Escape' && !openingFinished) {
       e.preventDefault();
-      exitIntroSequence();
+      beginDiveSequence(true);
     } else if (e.key === 'Escape' && activeDrawer) {
       e.preventDefault();
       closeDrawers();

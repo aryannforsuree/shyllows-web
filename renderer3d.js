@@ -53,8 +53,11 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
 
     // Lighting progression / reveal state (0 -> 1 on load or replay)
-    this.reveal = this.reducedMotion ? 1.0 : 0.0;
+    this.reveal = this.reducedMotion ? 1.0 : 0.26;
     this.revealStart = performance.now();
+    // Submerged entry camera handoff (1 = deeper/pulled back, 0 = settled hero framing)
+    this.submerge = this.reducedMotion ? 0.0 : 1.0;
+    this.submergeTarget = this.submerge;
     this.time = 0;
     this.lastFrameAt = performance.now();
     this.width = 960;
@@ -306,6 +309,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
       uniform float uDarkMetal;
       uniform float uTrailIntensity;
       uniform float uReduced;
+      uniform float uSubmerge;
       uniform sampler2D uCardTex;
 
       // ---------- SDF Primitives ----------
@@ -565,15 +569,18 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y);
         float fovScale = 0.78;
 
+        // Submerged entry offset (1.0 = deeper/pulled back during dive, 0.0 = settled hero framing)
+        float sub = uSubmerge * uSubmerge * (3.0 - 2.0 * uSubmerge);
+
         // Orbiting camera centered cleanly below top controls
-        vec3 roLocal = vec3(0.0, 0.0, uZoom);
-        mat2 rx = rot2(uPitch);
+        vec3 roLocal = vec3(0.0, 0.0, uZoom + sub * 1.15);
+        mat2 rx = rot2(uPitch + sub * 0.14);
         mat2 ry = rot2(uYaw);
         roLocal.yz = rx * roLocal.yz;
         roLocal.xz = ry * roLocal.xz;
-        vec3 ro = roLocal + vec3(0.0, 0.28, 0.0);
+        vec3 target = vec3(0.0, 0.28 + sub * 0.28, 0.0);
+        vec3 ro = roLocal + target;
 
-        vec3 target = vec3(0.0, 0.28, 0.0);
         vec3 fwd = normalize(target - ro);
         vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
         vec3 up = cross(right, fwd);
@@ -595,6 +602,14 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         col += hazeCol * bgHaze * mix(0.24, 0.44, uBacklight);
         col += vec3(0.12, 0.40, 0.92) * bgCore * 0.28;
         float alpha = clamp(bgHaze * 0.34 + bgCore * 0.24, 0.0, 1.0);
+
+        // Delicate fading submerged depth shafts only while handing off beneath the waterline
+        if (sub > 0.001) {
+          float shaftWave = 0.55 + 0.45 * sin(uv.x * 8.2 + uTime * 1.7) * cos(uv.x * 4.4 - uTime * 1.15);
+          float subShaft = sub * smoothstep(-0.42, 0.68, uv.y) * shaftWave;
+          col += vec3(0.14, 0.34, 0.62) * subShaft * 0.20;
+          alpha = clamp(alpha + subShaft * 0.14, 0.0, 1.0);
+        }
 
         // Fast ray-sphere bounding check around badge + clasp
         vec3 bs = ro - vec3(0.0, 0.24, 0.0);
@@ -866,6 +881,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
         'uDarkMetal',
         'uTrailIntensity',
         'uReduced',
+        'uSubmerge',
         'uCardTex',
       ].forEach((name) => {
         this.uniforms[name] = gl.getUniformLocation(prog, name);
@@ -1000,7 +1016,39 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     this.reducedMotion = Boolean(reduced);
     if (this.reducedMotion) {
       this.reveal = 1.0;
+      this.submerge = 0.0;
+      this.submergeTarget = 0.0;
       this.backlightLevel = this.backlightOn ? 1.0 : 0.0;
+    }
+  }
+
+  prepareSubmergedEntry() {
+    if (this.reducedMotion) {
+      this.submerge = 0.0;
+      this.submergeTarget = 0.0;
+      this.reveal = 1.0;
+      return;
+    }
+    this.submerge = 1.0;
+    this.submergeTarget = 1.0;
+    this.reveal = 0.28;
+    this.revealStart = performance.now();
+    this.targetYaw = 0.08;
+    this.targetPitch = 0.04;
+    this.targetZoom = 4.25;
+    this.yaw = 0.08;
+    this.pitch = 0.04;
+    this.zoom = 4.25;
+    this.velYaw = 0;
+    this.velPitch = 0;
+    this.onViewChange('front');
+  }
+
+  setSubmerge(level, immediate = false) {
+    const clamped = this.reducedMotion ? 0.0 : this.clamp(Number(level) || 0, 0, 1);
+    this.submergeTarget = clamped;
+    if (immediate || this.reducedMotion) {
+      this.submerge = clamped;
     }
   }
 
@@ -1047,6 +1095,7 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     gl.uniform1f(this.uniforms.uDarkMetal, this.finish === 'obsidian' ? 1.0 : 0.0);
     gl.uniform1f(this.uniforms.uTrailIntensity, this.trailIntensity);
     gl.uniform1f(this.uniforms.uReduced, this.reducedMotion ? 1.0 : 0.0);
+    gl.uniform1f(this.uniforms.uSubmerge, this.submerge);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
@@ -1075,6 +1124,8 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     const damping = this.reducedMotion ? 0.35 : 0.13;
     const targetBacklight = this.backlightOn ? 1.0 : 0.0;
     this.backlightLevel += (targetBacklight - this.backlightLevel) * (this.reducedMotion ? 1.0 : 0.16);
+    this.submerge += (this.submergeTarget - this.submerge) * (this.reducedMotion ? 1.0 : 0.14);
+    if (Math.abs(this.submergeTarget - this.submerge) < 0.0005) this.submerge = this.submergeTarget;
     this.yaw += (this.targetYaw - this.yaw) * damping;
     this.pitch += (this.targetPitch - this.pitch) * damping;
     this.zoom += (this.targetZoom - this.zoom) * damping;
@@ -1087,5 +1138,361 @@ window.ShyllowsBadge3D = class ShyllowsBadge3D {
     if (this.rafId === null && this.gl && !this.isDisposed) {
       this.rafId = window.requestAnimationFrame(() => this.tick());
     }
+  }
+};
+
+/**
+ * Full-viewport WebGL Water-Plane Dive Transition
+ *
+ * Renders a continuous water-surface/ripple refraction plane, ascending curved
+ * waterline meniscus, chromatic Snell distortion, and subtle caustic filaments
+ * over the feathered intro character layer into the live Bio-Frame 3D stage.
+ * Uses premultiplied alpha so luminous meniscus/caustics float cleanly over
+ * clear water while revealing the badge beneath without hard rectangular cuts.
+ */
+window.ShyllowsWaterDive = class ShyllowsWaterDive {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = null;
+    this.program = null;
+    this.videoTexture = null;
+    this.uniforms = {};
+    this.videoTexAllowed = true;
+    this.hasUploadedVideo = false;
+    this.width = 1280;
+    this.height = 800;
+
+    if (!canvas) return;
+    this.ready = this.initGL();
+    if (this.ready) {
+      this.resize();
+      window.addEventListener('resize', () => this.resize(), { passive: true });
+    }
+  }
+
+  compileShader(type, source) {
+    const gl = this.gl;
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, source);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(sh) || 'Water-dive shader compile error';
+      gl.deleteShader(sh);
+      throw new Error(log);
+    }
+    return sh;
+  }
+
+  initGL() {
+    let gl = null;
+    try {
+      const opts = {
+        alpha: true,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        premultipliedAlpha: true,
+        powerPreference: 'high-performance',
+      };
+      gl =
+        this.canvas.getContext('webgl2', opts) ||
+        this.canvas.getContext('webgl', opts) ||
+        this.canvas.getContext('experimental-webgl', opts);
+    } catch {
+      return false;
+    }
+    if (!gl) return false;
+    this.gl = gl;
+
+    const vertSrc = `
+      attribute vec2 aPos;
+      void main() {
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const fragSrc = `
+      precision highp float;
+
+      uniform vec2 uRes;
+      uniform float uTime;
+      uniform float uDive;
+      uniform float uHasVideo;
+      uniform vec2 uVideoRes;
+      uniform sampler2D uVideoTex;
+
+      // Divide-by-zero-free organic caustic filament field
+      float causticWeb(vec2 p, float t) {
+        float v1 = sin(p.x * 3.1 + sin(p.y * 2.4 + t * 1.25));
+        float v2 = sin(p.y * 3.6 - sin(p.x * 2.7 - t * 1.08));
+        float v3 = sin((p.x + p.y) * 2.5 + cos((p.x - p.y) * 2.3 + t * 1.42));
+        float r1 = 1.0 - abs(v1 + v2) * 0.5;
+        float r2 = 1.0 - abs(v2 + v3) * 0.5;
+        return pow(clamp(r1 * r2, 0.0, 1.0), 3.4);
+      }
+
+      // Hash for crisp rising micro-bubbles during plunge
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      // Match CSS object-fit: cover, object-position: 50% 24% in bottom-up uv space
+      vec2 toVideoUv(vec2 uv) {
+        float screenAsp = uRes.x / max(uRes.y, 1.0);
+        float videoAsp = uVideoRes.x / max(uVideoRes.y, 1.0);
+        vec2 outUv = uv;
+        if (screenAsp > videoAsp) {
+          float s = videoAsp / screenAsp;
+          outUv.y = (uv.y - 0.76) * s + 0.76;
+        } else {
+          float s = screenAsp / videoAsp;
+          outUv.x = (uv.x - 0.5) * s + 0.5;
+        }
+        return outUv;
+      }
+
+      vec3 sampleFeatheredVideo(vec2 screenUv) {
+        vec2 vBottomUp = toVideoUv(screenUv);
+        vec2 topDown = vec2(vBottomUp.x, 1.0 - vBottomUp.y);
+        float inBounds =
+          step(0.0, topDown.x) * step(topDown.x, 1.0) *
+          step(0.0, topDown.y) * step(topDown.y, 1.0);
+
+        // Video-space corner blackout covering baked bottom-right sparkle watermark
+        float wmDist = length((topDown - vec2(0.924, 0.842)) * vec2(1.0, 0.5625));
+        float wmMask = smoothstep(0.045, 0.145, wmDist);
+
+        // Deep soft radial feather matching .intro-character-layer / .intro-video-feather
+        float fEll = length((screenUv - vec2(0.5, 0.46)) * vec2(1.42, 1.32));
+        float feather = 1.0 - smoothstep(0.42, 0.96, fEll);
+        float vertFeather = smoothstep(0.0, 0.18, screenUv.y) * (1.0 - smoothstep(0.84, 1.0, screenUv.y));
+
+        vec3 raw = texture2D(uVideoTex, clamp(topDown, 0.0, 1.0)).rgb;
+        // Mild contrast lift to match DOM filter: contrast(1.08) saturate(0.96) brightness(0.96)
+        raw = clamp((raw - 0.5) * 1.08 + 0.48, 0.0, 1.0);
+        return raw * inBounds * wmMask * feather * vertFeather;
+      }
+
+      void main() {
+        vec2 uv = gl_FragCoord.xy / max(uRes, vec2(1.0));
+        float asp = uRes.x / max(uRes.y, 1.0);
+        float d = clamp(uDive, 0.0, 1.0);
+        float plunge = d * d * (3.0 - 2.0 * d);
+
+        // Curved ascending waterline as camera plunges downward (y > 0 -> y < 0)
+        float wlProgress = smoothstep(0.02, 0.78, d);
+        float wlBase = mix(-0.18, 1.24, wlProgress);
+        float centerDist = abs(uv.x - 0.5);
+        float wave =
+          sin(uv.x * 7.2 + uTime * 3.1) * 0.022 +
+          sin(uv.x * 15.5 - uTime * 4.5 + d * 7.0) * 0.010 +
+          sin(uv.x * 28.0 + uTime * 6.0) * 0.004;
+        float ripple =
+          sin(centerDist * 26.0 - d * 19.0) * 0.016 *
+          exp(-centerDist * 2.1) * sin(d * 3.14159);
+        float wlY = wlBase + wave + ripple;
+
+        float distWL = uv.y - wlY;
+        float isSubmerged = smoothstep(0.055, -0.065, distWL);
+        float meniscus = exp(-abs(distWL) * 30.0) * sin(clamp(wlProgress, 0.0, 1.0) * 3.14159);
+        float refractionBand = exp(-abs(distWL) * 9.5) * sin(clamp(d, 0.0, 1.0) * 3.14159);
+
+        // Smooth ripple normal distortion strongest along the waterline crossing
+        float refrAmp = refractionBand * 1.45 + isSubmerged * 0.42 * (1.0 - smoothstep(0.32, 0.90, d));
+        vec2 refrOffset = vec2(
+          sin(uv.y * 28.0 + uTime * 4.6 + uv.x * 8.5) * 0.014 + cos(uv.x * 17.0 - uTime * 3.0) * 0.007,
+          cos(uv.x * 21.0 - uTime * 3.8 + uv.y * 10.5) * 0.018
+        ) * refrAmp;
+
+        // Clean overall fade out at end of dive so handoff to live Bio-Frame stage is seamless
+        float endFade = 1.0 - smoothstep(0.84, 1.0, d);
+
+        // Character parallax layer driven inside shader when video texture is active
+        vec3 baseRgb = vec3(0.0);
+        float baseAlpha = 0.0;
+
+        if (uHasVideo > 0.5) {
+          // Camera plunges downward -> character drifts UP (+Y) and gently larger/closer overhead
+          float charScale = 1.0 + plunge * 0.26;
+          vec2 pUv = (uv - vec2(0.5, 0.46)) / charScale + vec2(0.5, 0.46);
+          pUv.y -= plunge * 0.22;
+
+          // Subtle RGB chromatic dispersion right across the refracting waterline meniscus
+          float chroma = 0.006 * refractionBand;
+          vec2 sR = pUv + refrOffset + vec2(chroma, chroma * 0.35);
+          vec2 sG = pUv + refrOffset;
+          vec2 sB = pUv + refrOffset - vec2(chroma, chroma * 0.35);
+
+          vec3 vCol = vec3(
+            sampleFeatheredVideo(sR).r,
+            sampleFeatheredVideo(sG).g,
+            sampleFeatheredVideo(sB).b
+          );
+
+          // Character lingers cleanly above waterline then dissolves as we sink beneath it
+          float aboveFade = 1.0 - smoothstep(0.28, 0.72, d);
+          float belowEcho = (1.0 - smoothstep(0.0, 0.22, -distWL)) * 0.72;
+          float charMask = mix(aboveFade, belowEcho, isSubmerged);
+
+          baseRgb = vCol * charMask;
+          // Solid dark abyss above waterline; fades cleanly underneath so Bio-Frame shines through
+          baseAlpha = (1.0 - isSubmerged) * (1.0 - smoothstep(0.45, 0.80, d));
+        }
+
+        // Translucent submerged depth veil (reveals Bio-Frame 3D beneath caustics right as waterline clears)
+        float subVeilAlpha = isSubmerged * (1.0 - smoothstep(0.18, 0.88, d)) * 0.56;
+        vec3 subTint = vec3(0.015, 0.048, 0.105) * subVeilAlpha;
+
+        // Luminous caustic filaments sweeping through the submerged band
+        float causticWindow = isSubmerged * (1.0 - smoothstep(0.0, 0.78, -distWL)) * sin(clamp(d, 0.0, 1.0) * 3.14159);
+        vec2 cUv = vec2((uv.x - 0.5) * asp, uv.y) * 3.2 + refrOffset * 5.0;
+        cUv.y -= d * 1.45;
+        float c1 = causticWeb(cUv, uTime * 1.3);
+        float c2 = causticWeb(cUv * 1.45 + vec2(1.7, -0.9), uTime * 1.0 + 1.4);
+        float caustic = (c1 * 0.7 + c2 * 0.45) * causticWindow;
+        vec3 causticCol = mix(vec3(0.32, 0.60, 0.96), vec3(0.92, 0.97, 1.0), clamp(caustic * 1.4, 0.0, 1.0)) * caustic * 0.52;
+
+        // Specular waterline meniscus crest (silver-ice refraction ribbon)
+        float shimmer = 0.72 + 0.28 * sin(uv.x * 24.0 - uTime * 5.5) * cos(uv.x * 11.0 + uTime * 3.4);
+        vec3 meniscusCol =
+          vec3(0.56, 0.80, 1.0) * meniscus * 0.52 * shimmer +
+          vec3(0.96, 0.99, 1.0) * pow(meniscus, 2.8) * 0.48 * shimmer;
+
+        // Delicate rising micro-bubbles during peak submersion
+        float bubbleSum = 0.0;
+        float bubbleEnv = isSubmerged * sin(clamp(d, 0.0, 1.0) * 3.14159);
+        if (bubbleEnv > 0.02) {
+          vec2 bGrid = vec2((uv.x * asp) * 14.0, (uv.y - d * 0.55) * 10.0);
+          vec2 cell = floor(bGrid);
+          vec2 local = fract(bGrid) - 0.5;
+          float rnd = hash21(cell);
+          if (rnd > 0.72) {
+            vec2 offset = vec2(hash21(cell + 7.1) - 0.5, hash21(cell + 13.7) - 0.5) * 0.48;
+            float distB = length(local - offset);
+            float rad = 0.03 + (rnd - 0.72) * 0.14;
+            bubbleSum = smoothstep(rad, rad * 0.2, distB) * 0.28;
+          }
+        }
+        vec3 bubbleCol = vec3(0.76, 0.88, 1.0) * bubbleSum * bubbleEnv;
+
+        vec3 outRgb = (baseRgb + subTint + causticCol + meniscusCol + bubbleCol) * endFade;
+        float outAlpha = clamp(max(baseAlpha, subVeilAlpha), 0.0, 1.0) * endFade;
+        gl_FragColor = vec4(clamp(outRgb, 0.0, 1.0), outAlpha);
+      }
+    `;
+
+    try {
+      const vs = this.compileShader(gl.VERTEX_SHADER, vertSrc);
+      const fs = this.compileShader(gl.FRAGMENT_SHADER, fragSrc);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(prog) || 'Water-dive program link failed');
+      }
+      this.program = prog;
+      gl.useProgram(prog);
+
+      const quad = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const locPos = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(locPos);
+      gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+
+      this.videoTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      // Seed 1x1 transparent pixel so sampler2D is always complete before video uploads
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+
+      ['uRes', 'uTime', 'uDive', 'uHasVideo', 'uVideoRes', 'uVideoTex'].forEach((name) => {
+        this.uniforms[name] = gl.getUniformLocation(prog, name);
+      });
+      gl.uniform1i(this.uniforms.uVideoTex, 0);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  isReady() {
+    return Boolean(this.ready && this.gl && this.program);
+  }
+
+  resize() {
+    if (!this.gl || !this.canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    this.width = Math.max(2, Math.round(window.innerWidth * dpr));
+    this.height = Math.max(2, Math.round(window.innerHeight * dpr));
+    this.canvas.width = this.width;
+    this.canvas.height = this.height;
+    this.gl.viewport(0, 0, this.width, this.height);
+  }
+
+  renderFrame(diveProgress, elapsedSec, videoEl, wantVideo) {
+    if (!this.isReady()) return false;
+    const gl = this.gl;
+
+    if (this.canvas.classList.contains('is-done')) {
+      this.canvas.classList.remove('is-done');
+      this.resize();
+    }
+
+    let uploadedNow = false;
+    if (
+      wantVideo &&
+      this.videoTexAllowed &&
+      videoEl &&
+      videoEl.readyState >= 2 &&
+      videoEl.videoWidth > 0 &&
+      videoEl.videoHeight > 0
+    ) {
+      try {
+        gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, videoEl);
+        this.hasUploadedVideo = true;
+        uploadedNow = true;
+      } catch {
+        this.videoTexAllowed = false;
+        this.hasUploadedVideo = false;
+      }
+    }
+
+    const useTex = wantVideo && this.videoTexAllowed && this.hasUploadedVideo && videoEl && videoEl.videoWidth > 0;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(this.program);
+
+    gl.uniform2f(this.uniforms.uRes, this.width, this.height);
+    gl.uniform1f(this.uniforms.uTime, elapsedSec);
+    gl.uniform1f(this.uniforms.uDive, Math.max(0, Math.min(1, diveProgress)));
+    gl.uniform1f(this.uniforms.uHasVideo, useTex ? 1.0 : 0.0);
+    gl.uniform2f(
+      this.uniforms.uVideoRes,
+      useTex ? videoEl.videoWidth : 1280,
+      useTex ? videoEl.videoHeight : 720
+    );
+
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return uploadedNow || useTex;
+  }
+
+  hide() {
+    this.hasUploadedVideo = false;
+    if (!this.canvas) return;
+    if (this.gl) {
+      this.gl.clearColor(0, 0, 0, 0);
+      this.gl.clear(this.gl.COLOR_BUFFER_BIT);
+    }
+    this.canvas.classList.add('is-done');
   }
 };

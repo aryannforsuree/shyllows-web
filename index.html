@@ -25,7 +25,7 @@
 <body class="is-opening">
   <!-- Short opening character / intro reveal sequence (fixed 100vh, no vertical scroll) -->
   <div id="intro-overlay" class="intro-overlay" role="dialog" aria-modal="true" aria-label="Shyllows opening intro">
-    <div class="intro-aperture">
+    <div id="intro-character-layer" class="intro-character-layer">
       <video
         id="intro-video"
         class="intro-video"
@@ -36,7 +36,7 @@
         preload="auto"
         aria-hidden="true"
       ></video>
-      <div class="intro-video-vignette" aria-hidden="true"></div>
+      <div class="intro-video-feather" aria-hidden="true"></div>
       <div class="intro-fallback-title" aria-hidden="true">
         <span>Shyllows</span>
         <span class="intro-rule"></span>
@@ -44,11 +44,11 @@
       </div>
     </div>
 
-    <div class="intro-bar">
+    <div id="intro-bar" class="intro-bar">
       <div class="intro-meta">
         <span class="intro-brand">Shyllows</span>
         <span class="intro-sep" aria-hidden="true">/</span>
-        <span class="intro-stage-label">Entering Archive</span>
+        <span id="intro-stage-label" class="intro-stage-label">Entering Archive</span>
       </div>
       <div class="intro-progress-track" aria-hidden="true">
         <div id="intro-progress-fill" class="intro-progress-fill"></div>
@@ -57,9 +57,10 @@
         Skip
       </button>
     </div>
-
-    <div class="intro-wipe-edge" aria-hidden="true"></div>
   </div>
+
+  <!-- Full-viewport WebGL water-surface refraction, waterline & caustic dive pass (active only during transition) -->
+  <canvas id="water-dive-canvas" class="water-dive-canvas is-done" aria-hidden="true"></canvas>
 
   <!-- Real underwater / bioluminescent backdrop video slot (blended seamlessly into #000000) -->
   <video

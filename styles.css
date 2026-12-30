@@ -48,60 +48,70 @@ body {
 }
 
 /* ============================================================
-   Opening Character / Intro Transition Sequence (100vh, no scroll)
+   Opening Character / Continuous Water-Plane Dive (100vh, no scroll)
    ============================================================ */
 
 .intro-overlay {
+  --dive: 0;
+  --dive-backdrop: 1;
+  --dive-bar: 1;
+  --char-y: 0vh;
+  --char-z: 0px;
+  --char-scale: 1;
+  --char-opacity: 1;
+
   position: fixed;
   inset: 0;
   z-index: 95;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 18px;
-  padding: clamp(20px, 4vw, 48px);
-  background: #000000;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
-  transition: transform 0.85s cubic-bezier(0.76, 0, 0.24, 1);
+  justify-content: flex-end;
+  padding: clamp(20px, 4vh, 42px) clamp(20px, 4vw, 48px);
+  background: rgba(0, 0, 0, var(--dive-backdrop));
+  perspective: 980px;
+  overflow: hidden;
+  pointer-events: auto;
 }
 
-.intro-overlay.is-exiting {
+.intro-overlay.is-diving {
   pointer-events: none;
-  transform: translate3d(0, -102%, 0);
 }
 
 .intro-overlay.is-done {
   display: none;
 }
 
-.intro-aperture {
-  position: relative;
-  width: min(100%, 1060px);
-  aspect-ratio: 16 / 9;
-  max-height: 70vh;
-  border-radius: clamp(12px, 1.4vw, 20px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: #000000;
-  overflow: hidden;
-  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.92);
-  transform-origin: center center;
-  animation: introApertureOpen 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+/* Borderless full-viewport character layer with feathered radial edges & depth parallax */
+.intro-character-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 42%;
+  transform: translate3d(0, var(--char-y), var(--char-z)) scale(var(--char-scale));
+  opacity: var(--char-opacity);
+  will-change: transform, opacity;
+  pointer-events: none;
+  -webkit-mask-image:
+    radial-gradient(ellipse 68% 72% at 50% 46%, #000 36%, rgba(0, 0, 0, 0.86) 56%, rgba(0, 0, 0, 0) 92%);
+  mask-image:
+    radial-gradient(ellipse 68% 72% at 50% 46%, #000 36%, rgba(0, 0, 0, 0.86) 56%, rgba(0, 0, 0, 0) 92%);
+  animation: introSurfaceSettle 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes introApertureOpen {
+.intro-character-layer.is-tex-driven {
+  opacity: 0;
+}
+
+@keyframes introSurfaceSettle {
   0% {
     opacity: 0;
-    transform: scale(0.96, 0.04);
-  }
-  55% {
-    opacity: 1;
-    transform: scale(1, 0.94);
+    filter: brightness(0.65);
   }
   100% {
     opacity: 1;
-    transform: scale(1, 1);
+    filter: brightness(1);
   }
 }
 
@@ -111,9 +121,7 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 22%;
-  transform: scale(1.06);
-  transform-origin: top left;
+  object-position: center 24%;
   opacity: 0;
   filter: contrast(1.08) saturate(0.96) brightness(0.96);
   transition: opacity 0.45s ease;
@@ -123,23 +131,30 @@ body {
   opacity: 1;
 }
 
-/* Soft cinema vignette + feathered dark mask over bottom-right corner watermark */
-.intro-video-vignette {
+/* Soft edge feathering into pure #000 + bottom-right corner mask hiding source sparkle watermark */
+.intro-video-feather {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
     radial-gradient(
-      circle 170px at 95% 91%,
+      circle 220px at 95% 88%,
       #000000 0%,
       rgba(0, 0, 0, 0.98) 46%,
       rgba(0, 0, 0, 0) 100%
     ),
     radial-gradient(
-      ellipse 88% 84% at 50% 48%,
-      rgba(0, 0, 0, 0) 48%,
-      rgba(0, 0, 0, 0.48) 84%,
-      rgba(0, 0, 0, 0.92) 100%
+      ellipse 72% 76% at 50% 46%,
+      rgba(0, 0, 0, 0) 40%,
+      rgba(0, 0, 0, 0.56) 72%,
+      #000000 98%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.78) 0%,
+      rgba(0, 0, 0, 0) 16%,
+      rgba(0, 0, 0, 0) 76%,
+      rgba(0, 0, 0, 0.88) 100%
     );
 }
 
@@ -155,7 +170,7 @@ body {
   font-weight: 400;
   letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.92);
   pointer-events: none;
   transition: opacity 0.35s ease;
 }
@@ -177,10 +192,15 @@ body {
 }
 
 .intro-bar {
+  position: relative;
+  z-index: 2;
   width: min(100%, 1060px);
   display: flex;
   align-items: center;
   gap: 16px;
+  opacity: var(--dive-bar);
+  transform: translate3d(0, calc(var(--dive) * 20px), 0);
+  will-change: opacity, transform;
 }
 
 .intro-meta {
@@ -231,6 +251,7 @@ body {
   letter-spacing: 0.18em;
   text-transform: uppercase;
   cursor: pointer;
+  pointer-events: auto;
   white-space: nowrap;
   transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -246,19 +267,19 @@ body {
   outline-offset: 3px;
 }
 
-.intro-wipe-edge {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.62) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  box-shadow: 0 0 28px rgba(255, 255, 255, 0.32);
+/* Full-viewport WebGL water-surface/ripple refraction & caustic dive overlay */
+.water-dive-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 98;
+  display: block;
+  pointer-events: none;
+}
+
+.water-dive-canvas.is-done {
+  display: none;
 }
 
 /* ============================================================
@@ -1253,7 +1274,8 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro-overlay {
+  .intro-overlay,
+  .water-dive-canvas {
     display: none !important;
   }
   .drawer {
@@ -1267,7 +1289,8 @@ body.flashlight-active .frame-bottom.ui-dimmable:hover {
   }
 }
 
-body.reduced-motion .intro-overlay {
+body.reduced-motion .intro-overlay,
+body.reduced-motion .water-dive-canvas {
   display: none !important;
 }
 
